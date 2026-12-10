@@ -8,7 +8,9 @@ import {contextSchemaStatements} from './agent-context-schema.generated.mjs';
 const MAX_ARCHIVE_BYTES = 24 * 1024 * 1024;
 const LEGACY_V1_BYTES = 8 * 1024 * 1024; // Single-object v1 archives stay bounded as before.
 const MAX_ROWS = 250000;
-const PAGE_ROWS = 500;
+// Rowid keyset pagination reads each page in its own batch (cursors depend on the
+// previous page's last rowid), so pages carry 1,000 rows to keep the batch count low.
+const PAGE_ROWS = 1000;
 const BATCH_STATEMENTS = 40;
 const MAX_OBJECTS = 100000;
 // Schema size is not the restore risk (rows and bytes are bounded above); leave room for new features.
@@ -190,28 +192,36 @@ async function writeSnapshot(writer: SegmentWriter, id: string, now: number): Pr
   const sequences = sequenceTable ? (await database.prepare('SELECT name,seq FROM sqlite_sequence').all<{name:string;seq:number}>()).results : [];
   await writer.text(JSON.stringify({format:'braand-backup-v1',id,createdAt:now,schema:entries,sequences,objects:[]}).slice(0,-1) + ',"tables":[');
   const withoutRowid = new Set(entries.filter(entry => entry.type === 'table' && /\bWITHOUT\s+ROWID\b/i.test(entry.sql)).map(entry => entry.name));
-  const select = (name: string, offset: number) => database.prepare('SELECT * FROM ' + identifier(name) + (withoutRowid.has(name) ? '' : ' ORDER BY rowid') + ' LIMIT ? OFFSET ?').bind(PAGE_ROWS, offset);
-  const tables = tableNames.map(name => ({name, next: 0, fetched: false, done: false, opened: false, written: 0, waiting: [] as string[]}));
+  // Keyset pagination by rowid: an OFFSET cursor makes D1 re-read every skipped
+  // row on each page (quadratic cost), which exhausted the account-wide daily
+  // D1 read quota. WITHOUT ROWID tables keep the OFFSET fallback.
+  const CURSOR_COLUMN = '__braid_rowid';
+  const select = (name: string, cursor: number, byRowid: boolean) => byRowid
+    ? database.prepare('SELECT *, rowid AS ' + CURSOR_COLUMN + ' FROM ' + identifier(name) + ' WHERE rowid > ? ORDER BY rowid LIMIT ?').bind(cursor, PAGE_ROWS)
+    : database.prepare('SELECT * FROM ' + identifier(name) + ' LIMIT ? OFFSET ?').bind(PAGE_ROWS, cursor);
+  const tables = tableNames.map(name => ({name, next: 0, rowid: !withoutRowid.has(name), fetched: false, done: false, opened: false, written: 0, waiting: [] as string[]}));
   let head = 0, count = 0;
   const emit = async (table: typeof tables[number], json: string) => {await writer.text((table.written++ ? ',' : '') + json);};
   while (head < tables.length) {
-    const requests: {table: typeof tables[number]; offset: number}[] = [];
+    const requests: {table: typeof tables[number]; cursor: number}[] = [];
     const current = tables[head];
-    if (current.fetched && !current.done) for (let page = 0; page < BATCH_STATEMENTS - 8 && requests.length < BATCH_STATEMENTS; page++) requests.push({table: current, offset: current.next + page * PAGE_ROWS});
-    for (const table of tables.slice(head)) {if (requests.length >= BATCH_STATEMENTS) break; if (!table.fetched) requests.push({table, offset: 0});}
-    const results = await database.batch<Record<string, unknown>>(requests.map(request => select(request.table.name, request.offset)));
+    if (current.fetched && !current.done) requests.push({table: current, cursor: current.next});
+    for (const table of tables.slice(head)) {if (requests.length >= BATCH_STATEMENTS) break; if (!table.fetched) requests.push({table, cursor: 0});}
+    const results = await database.batch<Record<string, unknown>>(requests.map(request => select(request.table.name, request.cursor, request.table.rowid)));
     for (const [index, result] of results.entries()) {
-      const {table, offset} = requests[index], rows = result.results || [];
+      const {table, cursor} = requests[index], rows = result.results || [];
       if (table.done) continue;
       const writing = table === tables[head];
       if (writing && !table.opened) {await writer.text((head ? ',' : '') + '{"name":' + JSON.stringify(table.name) + ',"rows":[');table.opened = true;}
+      let lastCursor = cursor + PAGE_ROWS;
       for (const row of rows) {
+        if (table.rowid && row[CURSOR_COLUMN] !== undefined) {lastCursor = Number(row[CURSOR_COLUMN]); delete row[CURSOR_COLUMN];}
         if (++count > MAX_ROWS) throw new AppError('Le snapshot SQL dépasse la limite de restauration transactionnelle.',409,'backup_too_large');
         const encoded = JSON.stringify(encodeRow(row));
         if (writing) await emit(table, encoded); else table.waiting.push(encoded);
       }
       table.fetched = true;
-      if (rows.length < PAGE_ROWS) table.done = true; else table.next = offset + PAGE_ROWS;
+      if (rows.length < PAGE_ROWS) table.done = true; else table.next = lastCursor;
     }
     // Move on through every table that is now complete, writing what was read ahead.
     while (head < tables.length && tables[head].fetched) {
