@@ -96,5 +96,13 @@
     "ws": "8.22.0",
     "@modelcontextprotocol/node": "2.1.2",
     "@hono/node-server": "2.1.5"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.28.1": true,
+    "unrs-resolver@1.11.1": true,
+    "workerd@1.20260730.1": true
   }
 }
