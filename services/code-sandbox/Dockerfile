@@ -16,6 +16,18 @@ RUN apt-get update \
  && fc-cache -f
 ENV CHROMIUM_PATH=/usr/bin/chromium PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 RUN npm install --global playwright-core@1.58.2 && npm cache clean --force
+# Code mode: the Claude Agent SDK, version pinned, installed where the runner
+# imports it (ESM resolves node_modules next to the file, not NODE_PATH). The
+# shared guardrails sit at the same repository-relative path. No provider key
+# in the image: the platform proxy (ANTHROPIC_BASE_URL) adds it server-side.
+RUN mkdir -p /opt/braand/services/code-sandbox/agent /opt/braand/lib \
+ && cd /opt/braand/services/code-sandbox/agent \
+ && npm init -y >/dev/null \
+ && npm install --no-audit --no-fund --silent @anthropic-ai/claude-agent-sdk@0.3.346 \
+ && npm cache clean --force
+COPY agent/runner.mjs agent/runner-options.mjs /opt/braand/services/code-sandbox/agent/
+COPY lib/code-agent-guardrails.mjs /opt/braand/lib/code-agent-guardrails.mjs
+ENV CODE_AGENT_ENTRYPOINT="node /opt/braand/services/code-sandbox/agent/runner.mjs"
 # Python for data work, automation and files (Excel, Word, PowerPoint, PDF,
 # charts). A virtual environment first in PATH: `python`, `python3` and `pip`
 # use it, and users can `pip install` more packages without touching the system.

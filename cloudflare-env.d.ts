@@ -62,6 +62,11 @@ declare namespace Cloudflare {
     MODEL_PRICING_REFRESH_JSON?: string;
     MODEL_ROUTING_CATALOG_JSON?: string;
     LLM_PROVIDER?: string;
+    CODE_AGENT_PROVIDER?: string;
+    CODE_AGENT_PROXY_SECRET?: string;
+    CODE_AGENT_ANTHROPIC_API_KEY?: string;
+    CODE_AGENT_OPENROUTER_API_KEY?: string;
+    CODE_AGENT_RATE_JSON?: string;
     OPENROUTER_API_KEY?: string;
     OPENROUTER_MODEL?: string;
     OPENROUTER_RATE_JSON?: string;

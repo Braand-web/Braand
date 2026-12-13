@@ -1,0 +1,51 @@
+// Pure builder for one code-mode run inside the container. The runner imports
+// it, and tests run it without the SDK. It reads exactly the environment the
+// platform passes in (codeAgentRunnerEnv) — never a secret: the provider key
+// stays server-side behind the proxy. The guardrails are the shared module,
+// imported here at the repository-relative path (the image reproduces the same
+// layout under /opt/braand).
+import {CODE_AGENT_SAFE_TOOLS, preToolUseDecision} from '../../../lib/code-agent-guardrails.mjs';
+
+const MODEL_NAME=/^claude-(opus-5-5|sonnet-5-5|fable-5-2)$/;
+const id=value=>typeof value==='string'&&value.trim()?value.trim().slice(0,160):null;
+
+/** @returns {{model:string,promptAppend:string,maxTurns:number,workId:string,agentName:string,saasName:string}} */
+export function readRunnerEnv(env){
+  const model=id(env.ANTHROPIC_MODEL);
+  if(!model||!MODEL_NAME.test(model))throw new Error('code_agent_model_invalid');
+  const workId=id(env.CODE_AGENT_WORK_ID);
+  if(!workId)throw new Error('code_agent_work_invalid');
+  if(!env.ANTHROPIC_BASE_URL||!/^https:\/\//.test(env.ANTHROPIC_BASE_URL))throw new Error('code_agent_proxy_missing');
+  const maxTurnsRaw=Number(env.CODE_AGENT_MAX_TURNS);
+  const maxTurns=Number.isSafeInteger(maxTurnsRaw)&&maxTurnsRaw>=1&&maxTurnsRaw<=500?maxTurnsRaw:200;
+  return {
+    model,
+    promptAppend:typeof env.CODE_AGENT_PROMPT_APPEND==='string'?env.CODE_AGENT_PROMPT_APPEND.slice(0,50000):'',
+    maxTurns,
+    workId,
+    agentName:id(env.CODE_AGENT_NAME)||'Agent',
+    saasName:id(env.CODE_AGENT_SAAS_NAME)||'Braand',
+  };
+}
+
+/** @param {ReturnType<typeof readRunnerEnv>} e */
+// Claude Agent SDK options for the run: preset claude_code with the boss's 3B
+// prompt appended, no setting sources (a user repo adds no hooks or
+// permissions), read-only tools pre-allowed, everything else denied through
+// canUseTool until the approval interface is wired (next phase).
+export function buildRunnerOptions(e){
+  return {
+    model:e.model,
+    systemPrompt:{type:'preset',preset:'claude_code',append:e.promptAppend},
+    settingSources:[],
+    cwd:'/workspace',
+    allowedTools:[...CODE_AGENT_SAFE_TOOLS],
+    maxTurns:e.maxTurns,
+    permissionMode:'default',
+    canUseTool:async(name,input)=>{
+      const decision=preToolUseDecision(name,input);
+      if(decision.decision==='deny')return {behavior:'deny',message:decision.reason};
+      return {behavior:'deny',message:'Validation humaine requise : l’interface d’approbation du mode code arrive dans la phase suivante.'};
+    },
+  };
+}
