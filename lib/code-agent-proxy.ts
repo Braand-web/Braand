@@ -11,6 +11,7 @@ import {reserve, type BillingIdentity} from './billing';
 import {modelRateSchema, modelRecordSchema, type ModelRate, type ModelUsage} from './model-protocol';
 import {usageUnits} from './billing-core.mjs';
 import {estimateInputTokens, generationCost, requestCostUnits} from './llm';
+import {currentPricingRate} from './model-pricing';
 import {verifyCodeAgentSession, codeAgentRunnerEnv, signCodeAgentSession, CODE_AGENT_MODELS} from './code-agent-session.mjs';
 
 type ProxyConfig={CODE_AGENT_PROXY_SECRET?:string;CODE_AGENT_PROVIDER?:string;CODE_AGENT_ANTHROPIC_API_KEY?:string;CODE_AGENT_OPENROUTER_API_KEY?:string;ANTHROPIC_API_KEY?:string;OPENROUTER_API_KEY?:string;CODE_AGENT_RATE_JSON?:string;ANTHROPIC_RATE_JSON?:string;OPENROUTER_RATE_JSON?:string;LLM_PROVIDER?:string};
@@ -53,6 +54,19 @@ export function codeAgentRate(env:ProxyEnv,provider:Provider,model:string,now=Da
   if(rate.model!==model&&rate.model!==openRouterName)throw new AppError('Le tarif du mode code ne correspond pas au modèle de la session.',503,'rate_unverified');
   if(provider==='openrouter'&&(typeof rate.fundingFeeBps!=='number'||!Number.isFinite(rate.fundingFeeBps)||rate.fundingFeeBps<0||rate.fundingFeeBps>10000))throw new AppError('Le tarif du mode code exige des frais de financement OpenRouter vérifiés.',503,'rate_unverified');
   return {...rate,provider};
+}
+// A dedicated code-mode snapshot wins; otherwise the code mode rides the
+// platform's own verified OpenRouter pricing (same sources, same validator,
+// same 24-hour rule). Never an unverified or invented rate.
+function verifiedRate(env:ProxyEnv,provider:Provider,model:string,now:number):ModelRate{
+  try{return codeAgentRate(env,provider,model,now);}
+  catch(error){
+    if(provider!=='openrouter'||!(error instanceof AppError))throw error;
+    let live:ModelRate|undefined;
+    try{live=currentPricingRate(OPENROUTER_MODEL_NAMES[model],provider,now);}catch{/* The platform snapshot being unavailable keeps the original refusal. */}
+    if(!live)throw error;
+    return {...live,provider};
+  }
 }
 function apiKey(env:ProxyEnv,provider:Provider):string{
   const key=(provider==='openrouter'?env.CODE_AGENT_OPENROUTER_API_KEY||env.OPENROUTER_API_KEY||'':env.CODE_AGENT_ANTHROPIC_API_KEY||env.ANTHROPIC_API_KEY||'').trim();
@@ -102,7 +116,7 @@ export async function handleCodeAgentProxy(request:Request,env:ProxyEnv,now=Date
     const provider=codeAgentProvider(env),upstream=provider==='openrouter'?'https://openrouter.ai':'https://api.anthropic.com';
     const body=modelRecordSchema.parse(await request.json());
     if(body.model!==session.model)return apiError(400,'invalid_request_error','Modèle refusé : la session du mode code est limitée à '+session.model+'.');
-    const rate=codeAgentRate(env,provider,session.model,now),key=apiKey(env,provider),headers=upstreamHeaders(provider,key);
+    const rate=verifiedRate(env,provider,session.model,now),key=apiKey(env,provider),headers=upstreamHeaders(provider,key);
     // Token counting costs nothing; it only checks the context budget.
     // OpenRouter exposes no Anthropic count_tokens endpoint: estimate locally
     // with the same byte-based rule as the chat path.
