@@ -181,6 +181,23 @@ export async function assemblyState(tenant: string, proposalId: string) { const 
     result: string | null;
 }>(); return row ? row.status === 'completed' ? { status: 'COMPLETED', ...JSON.parse(row.result || '{}') } : { status: row.status==='queued'?'IN_QUEUE':row.status==='waiting_external'?'IN_PROGRESS':row.status } : { status: 'awaiting_approval' }; }
 
+export async function cancelRender(who: BillingIdentity, input: unknown) {
+    await authorize(who.tenant, who.user.userId, 'write');
+    const { id } = z.object({ id: z.string().min(1).max(160) }).strict().parse(input);
+    const proposal = await getResource(who.tenant, id);
+    if (proposal.kind !== 'proposal' || proposal.data.kind !== 'assembly') throw new AppError('Montage introuvable.', 404);
+    const job = await q('SELECT id,status,hold_id FROM media_render_jobs WHERE proposal_id=? AND workspace_id=?', id, who.tenant).first<{ id: string; status: string; hold_id: string }>();
+    if (!job) throw new AppError('Aucun rendu à annuler : ce montage attend encore votre approbation.', 409, 'render_not_started');
+    if (job.status === 'completed') throw new AppError('Le montage est déjà terminé : il reste dans votre bibliothèque.', 409, 'render_finished');
+    if (job.status === 'cancelled' || job.status === 'failed') return { cancelled: true, replayed: true };
+    // The renderer itself keeps running to completion; its result is simply never collected.
+    const changed = await q("UPDATE media_render_jobs SET status='cancelled',error_code='render_cancelled',lease_token=NULL,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('queued','waiting_external','uncertain')", Date.now(), job.id, who.tenant).run();
+    if (!changed.meta.changes) throw new AppError('Le montage a changé. Relisez son état avant de continuer.', 409, 'stale_version');
+    await settleHold(job.hold_id, 0);
+    await updateResource(who.tenant, id, proposal.version, { status: 'cancelled' });
+    await auditLog(who.tenant, who.user.userId, 'render.cancelled', id, { jobId: job.id });
+    return { cancelled: true };
+}
 export async function videoEditResult(who:BillingIdentity,input:unknown){
     await authorize(who.tenant,who.user.userId,'read');
     const {id}=z.object({id:z.string().min(1).max(160)}).strict().parse(input),proposal=await getResource(who.tenant,id);
