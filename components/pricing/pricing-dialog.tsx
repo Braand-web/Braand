@@ -24,11 +24,11 @@ export function nextPlan(current?:string):PlanId|null{
 export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,onDetails,onConfirmInSettings}:Props){
  const dialog=useRef<HTMLDialogElement>(null),opener=useRef<HTMLElement|null>(null);
  const [catalog,setCatalog]=useState<Catalog|null>(null),[failed,setFailed]=useState(false);
- const [annual,setAnnual]=useState(false),[attempt,setAttempt]=useState(0),[busy,setBusy]=useState<PlanId|null>(null),[error,setError]=useState("");
+ const [annual,setAnnual]=useState(false),[attempt,setAttempt]=useState(0),[busy,setBusy]=useState<PlanId|null>(null),[error,setError]=useState(""),[compare,setCompare]=useState(false);
  useEffect(()=>{
   const node=dialog.current;if(!node)return;
   if(open&&!node.open){opener.current=document.activeElement instanceof HTMLElement?document.activeElement:null;node.showModal();}
-  if(!open&&node.open){node.close();opener.current?.focus();}
+  if(!open&&node.open){node.close();opener.current?.focus();setCompare(false);}
  },[open]);
  useEffect(()=>{
   if(!open||catalog)return;let stop=false;
@@ -38,6 +38,13 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
  const annualAvailable=!!catalog?.annualAvailable&&PLAN_IDS.every(id=>catalog.plans[id]?.annualPrice!=null);
  const yearly=annual&&annualAvailable;
  const pro=catalog?.plans.pro,monthsFree=pro&&pro.annualPrice?Math.round((pro.periodPrice*12-pro.annualPrice)/pro.periodPrice):0;
+ const compareRows=catalog?[
+  {label:"Crédits chaque mois",cell:(id:PlanId)=>number(catalog.plans[id].credits)},
+  {label:"Missions et autonomie",cell:(id:PlanId)=>PLAN_COPY[id].autonomy},
+  {label:"Sites en ligne",cell:(id:PlanId)=>String(catalog.plans[id].sites??SITES_FALLBACK[id])},
+  {label:"Équipe",cell:(id:PlanId)=>catalog.plans[id].members===1?"Vous seul":number(catalog.plans[id].members)+" membres"},
+  {label:"Support",cell:(id:PlanId)=>PLAN_COPY[id].support},
+ ]:[];
  const choose=async(id:PlanId)=>{
   if(guest){location.assign(new URL(signInHref,location.origin).href);return;}
   if(!catalog||busy)return;setBusy(id);setError("");
@@ -87,8 +94,15 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
     </article>;
    })}</div>}
    {error&&<p className="pricing-error" role="alert">{error}</p>}
+   {catalog&&compare&&<div className="pricing-compare">
+    <table>
+     <thead><tr><th scope="col"><span aria-hidden="true"></span></th>{PLAN_IDS.map(id=><th scope="col" key={id}>{catalog.plans[id].name}</th>)}</tr></thead>
+     <tbody>{compareRows.map(row=><tr key={row.label}><th scope="row">{row.label}</th>{PLAN_IDS.map(id=><td key={id}>{row.cell(id)}</td>)}</tr>)}</tbody>
+    </table>
+    {guest&&<p className="pricing-compare-note">Connectez-vous pour choisir votre forfait. Le paiement se fait par Mobile Money.</p>}
+   </div>}
    {!owner&&!guest&&<p className="pricing-note">Seul le propriétaire de l’espace peut changer de forfait. Demandez-lui de passer au forfait qui vous convient.</p>}
-   <footer className="pricing-foot"><span>Paiement Mobile Money sécurisé</span><span>Sans engagement</span><span>Vos dépenses restent sous votre contrôle</span><button type="button" onClick={onDetails}>Comparer en détail</button></footer>
+   <footer className="pricing-foot"><span>Paiement Mobile Money sécurisé</span><span>Sans engagement</span><span>Vos dépenses restent sous votre contrôle</span><button type="button" onClick={()=>{if(guest){setCompare(value=>!value);return;}onDetails();}}>{guest&&compare?"Masquer le comparatif":"Comparer en détail"}</button></footer>
   </div>
  </dialog>;
 }
