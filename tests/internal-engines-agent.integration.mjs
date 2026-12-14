@@ -68,6 +68,13 @@ await check('a planning conversation cannot mutate the assistant profile',async(
  const execution=await setup();fixture.responses=[stream([tool('profile-forbidden','update_agent_context',{version:1,profile:{displayName:'Unexpected'}})]),text('Le profil reste inchangé.')];
  await agent.runAgent(who.tenant,execution.conversationId,execution.runId,emit,signal(),execution.budget,'autonomous');assert.equal(fixture.requests[0].body.tools.some(t=>t.name==='update_agent_context'),false);assert.ok(fixture.events.find(e=>e.type==='tool_result'&&e.data.id==='profile-forbidden').data.error);assert.equal((await agent.executeTool(who.tenant,'read_agent_context',{})).profile.displayName,'Recette privée');
 });
+await check('a wrong resource id gets a 404 that suggests recent visible resources only',async()=>{
+ const deliverable=await server.createResource(who.tenant,'deliverable','Storyboard barboubouche',{current:'# Plan',history:[]},'ready');
+ const foreign=await server.createResource(who.tenant,'knowledge','Mémoire privée d un autre',{scope:'user',userId:'other-user',projectId:null},'saved');
+ let message='';try{await agent.executeTool(who.tenant,'get_workspace_resource',{id:'id-inexistant-123'});}catch(error){message=error.message;}
+ assert.equal(message.includes('Éléments récents de cet espace'),true);assert.ok(message.includes('Storyboard barboubouche'));assert.ok(!message.includes(foreign.id));assert.ok(!message.includes('Mémoire privée d un autre'));
+ const direct=await agent.executeTool(who.tenant,'get_workspace_resource',{id:deliverable.id});assert.equal(direct.resource.id,deliverable.id);
+});
 await check('a real user correction becomes sourced learning and is reused on the next principal turn',async()=>{
  const execution=await setup(),quote='Dans mes rapports, sépare les faits des hypothèses.';
  sql.prepare("UPDATE messages SET content=? WHERE conversation_id=? AND role='user'").run(JSON.stringify([{type:'text',text:quote}]),execution.conversationId);

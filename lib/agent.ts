@@ -122,6 +122,20 @@ async function recordSkillRead(tenant:string,actor:string,result:unknown){
  const item=z.object({id:z.string(),version:z.string(),reference:z.string(),chars:z.number(),truncated:z.boolean(),provenance:z.object({digest:z.string()})}).parse(result);
  await auditLog(tenant,actor,'skill.read',item.id,{version:item.version,reference:item.reference,chars:item.chars,truncated:item.truncated,digest:item.provenance.digest});
 }
+const readableResourceKinds=['knowledge','deliverable','media','page','mission','skill','proposal','project','subagent','file',...privateOperationKinds];
+async function workspaceResourceHint(tenant:string,scope:AgentScope|undefined){
+ try{
+  const {results}=await db().prepare("SELECT id,kind,title,data FROM resources WHERE workspace_id=? AND status!='deleted' ORDER BY updated_at DESC LIMIT 60").bind(tenant).all<{id:string;kind:string;title:string;data:string}>();
+  const projectId=scope?.projectId??null,userId=scope?.userId??'';
+  const items=(results??[]).flatMap(row=>{
+   let data:Record<string,unknown>;try{data=JSON.parse(row.data||'{}');}catch{return [];}
+   if(!readableResourceKinds.includes(row.kind)||operationHiddenFrom({kind:row.kind,data},userId))return [];
+   const visible=row.kind==='knowledge'?memoryVisible(data,projectId,userId):row.kind==='skill'?!skillHiddenFrom(data,userId):resourceProject(data)===projectId;
+   return visible?[`${row.kind} « ${row.title} » (id ${row.id})`]:[];
+  }).slice(0,3);
+  return items.length?`Élément introuvable. Éléments récents de cet espace : ${items.join(', ')}.`:'Élément introuvable.';
+ }catch{return 'Élément introuvable.';}
+}
 export async function executeTool(tenant:string,name:string,input:unknown,skills:SkillSession=createSkillSession(),scope?:AgentScope){
  if(scope?.projectId!==undefined&&input&&typeof input==='object'&&'id' in input&&typeof input.id==='string'&&['get_workspace_resource','revise_knowledge','forget_knowledge','revise_deliverable','revise_page','verify_deliverable','explain_memory'].includes(name)){
   const resource=await getResource(tenant,input.id),personal=resource.kind==='knowledge'&&resource.data.scope==='user'&&resource.data.userId===scope.userId&&['get_workspace_resource','revise_knowledge','forget_knowledge','explain_memory'].includes(name);
@@ -158,7 +172,8 @@ export async function executeTool(tenant:string,name:string,input:unknown,skills
  case 'search_skills':return searchSkills(input);
  case 'read_skill':return readSkill(input,skills,config().BUCKET);
  case "search_workspace":{const {kind}=z.object({kind:z.enum(["knowledge","deliverable","media","page","mission","skill","proposal","project","brand"])}).parse(input);return (await list(tenant,kind)).filter(r=>kind==='project'?r.id===(scope?.projectId??null):kind==='knowledge'?memoryVisible(r.data as Record<string,unknown>,scope?.projectId??null,scope?.userId??''):kind==='skill'?!skillHiddenFrom(r.data as Record<string,unknown>,scope?.userId??''):resourceProject(r.data)===(scope?.projectId??null)).map(r=>({id:r.id,title:r.title,version:r.version,status:r.status,data:r.data}));}
- case 'get_workspace_resource':{const {id}=z.object({id:z.string().min(1).max(160)}).strict().parse(input);const resource=await getClientResource(tenant,id);if(operationHiddenFrom(resource,scope?.userId||''))throw new AppError('Élément introuvable.',404);if(resource.kind==='knowledge'&&memoryOwnedByOther(resource.data as Record<string,unknown>,scope?.userId??''))throw new AppError('Élément introuvable.',404);if(resource.kind==='skill'&&skillHiddenFrom(resource.data as Record<string,unknown>,scope?.userId??''))throw new AppError('Élément introuvable.',404);if(resource.status==='deleted'||!['knowledge','deliverable','media','page','mission','skill','proposal','project','subagent','file',...privateOperationKinds].includes(resource.kind))throw new AppError('Élément introuvable.',404);return {resource:resource.kind==='workflow'?resource:operationSnapshot(resource)};}
+ case 'get_workspace_resource':{const {id}=z.object({id:z.string().min(1).max(160)}).strict().parse(input);let resource;try{resource=await getClientResource(tenant,id);}catch(error){if(error instanceof AppError&&error.status===404)throw new AppError(await workspaceResourceHint(tenant,scope),404);throw error;}
+  if(operationHiddenFrom(resource,scope?.userId||'')||(resource.kind==='knowledge'&&memoryOwnedByOther(resource.data as Record<string,unknown>,scope?.userId??''))||(resource.kind==='skill'&&skillHiddenFrom(resource.data as Record<string,unknown>,scope?.userId??''))||resource.status==='deleted'||!readableResourceKinds.includes(resource.kind))throw new AppError(await workspaceResourceHint(tenant,scope),404);return {resource:resource.kind==='workflow'?resource:operationSnapshot(resource)};}
  case "save_knowledge":{const data=knowledgeInput.parse(input);return createResource(tenant,"knowledge",data.title,{...data,...memoryPlacement(data.scope,scope?.projectId??null,scope?.userId??""),validatedAt:Date.now()},"saved");}
  case 'revise_knowledge':return reviseKnowledge(tenant,input,scope?.userId);
  case 'forget_knowledge':return forgetKnowledge(tenant,input,scope?.userId);
