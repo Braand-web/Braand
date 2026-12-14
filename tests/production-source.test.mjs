@@ -18,3 +18,12 @@ test('unknown and malformed revisions cannot bypass the deployment check',()=>{
  assert.throws(()=>assertProductionSource(next,'Unknown release',()=>true),/unknown/);
  assert.throws(()=>assertProductionSource('main','Release '+live,()=>true),/full source/);
 });
+test('a reviewed attestation recovers the provenance of an unannotated local deploy',()=>{
+ const current={resources:{script:{etag:'c'.repeat(64)}}};
+ const ledger=[{etag:'c'.repeat(64),revision:live},{etag:'d'.repeat(64),revision:next}];
+ assert.equal(productionSourceAnnotation(current,[],ledger),'Attested production '+live);
+ assert.equal(assertProductionSource(next,productionSourceAnnotation(current,[],ledger),(a,b)=>a===live&&b===next),live);
+ assert.throws(()=>assertProductionSource(next,productionSourceAnnotation(current,[],ledger),()=>false),/discard live changes/);
+ assert.throws(()=>productionSourceAnnotation({resources:{script:{etag:'e'.repeat(64)}}},[],ledger),/no matching/);
+ assert.throws(()=>productionSourceAnnotation({resources:{script:{etag:'e'.repeat(64)}}},[]),/no matching/);
+});

@@ -1,0 +1,10 @@
+{
+  "attestations": [
+    {
+      "etag": "659841fdc8d7004543860c3794d2697fc4ba5d41ddf9781c01d8830bfb25e56f",
+      "revision": "d0b687981e50bf8c69700175865a8c0d4db66460",
+      "attestedOn": "2026-12-14",
+      "note": "Live version 63dc4c5f-0cae-4217-9a78-1b4b43fcc1f7 (2026-12-13T04:30Z) was pushed by a local wrangler deploy without a message, so its provenance annotation is missing. Verified on 2026-12-14: the deployed client bundle hashes served on braand.fun match the build of the tree whose work was committed on 2026-12-10 and 2026-12-13 (35501b2, 532a382, e995d19, aea575b) and merged into main (b6ae278, 25061f1, d0b6879). Every commit of those sessions is an ancestor of the attested revision, so publishing it discards no live change."
+    }
+  ]
+}
