@@ -89,7 +89,7 @@ await check('budget exhaustion and an unresolved concurrent cost are refused',as
   const blocked=await call(env2,{max_tokens:256});
   assert.equal(blocked.status,409);
 });
-await check('the runner options use the claude_code preset with the 3B prompt and default-deny approvals',async()=>{
+await check('the runner options use the claude_code preset with the 3B prompt and guardrail-decided approvals',async()=>{
   const env=runnerOptions.readRunnerEnv({ANTHROPIC_MODEL:'claude-sonnet-5-5',ANTHROPIC_BASE_URL:'https://braand.test/api/code/anthropic',CODE_AGENT_WORK_ID:'w1',CODE_AGENT_PROMPT_APPEND:'Mission.',CODE_AGENT_MAX_TURNS:'37'});
   assert.equal(env.model,'claude-sonnet-5-5');assert.equal(env.maxTurns,37);
   assert.throws(()=>runnerOptions.readRunnerEnv({ANTHROPIC_MODEL:'gpt-x',ANTHROPIC_BASE_URL:'https://x',CODE_AGENT_WORK_ID:'w'}));
@@ -97,10 +97,17 @@ await check('the runner options use the claude_code preset with the 3B prompt an
   assert.equal(options.systemPrompt.preset,'claude_code');assert.equal(options.systemPrompt.append,'Mission.');
   assert.deepEqual(options.settingSources,[]);
   assert.deepEqual(options.allowedTools,['Read','Glob','Grep','TaskCreate','TaskGet','TaskUpdate','TaskList','ToolSearch']);
-  const denied=await options.canUseTool('Bash',{command:'ls'});
-  assert.equal(denied.behavior,'deny');
+  const allowed=await options.canUseTool('Bash',{command:'npx skills@latest add mattpocock/skills'});
+  assert.equal(allowed.behavior,'allow');
+  assert.deepEqual(allowed.updatedInput,{command:'npx skills@latest add mattpocock/skills'});
+  const write=await options.canUseTool('Write',{file_path:'/workspace/a.txt',content:'x'});
+  assert.equal(write.behavior,'allow');
   const blocked=await options.canUseTool('Bash',{command:'rm -rf /workspace'});
   assert.equal(blocked.behavior,'deny');
-  assert.ok(!/phase suivante/.test(blocked.message));
+  const outside=await options.canUseTool('Computer',{action:'click'});
+  assert.equal(outside.behavior,'deny');
+  const network=await options.canUseTool('WebFetch',{url:'https://example.com'});
+  assert.equal(network.behavior,'deny');
+  assert.ok(!/phase suivante/.test(network.message));
 });
 console.log('CHECKS '+checks.length);

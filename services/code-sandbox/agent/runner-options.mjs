@@ -31,8 +31,10 @@ export function readRunnerEnv(env){
 /** @param {ReturnType<typeof readRunnerEnv>} e */
 // Claude Agent SDK options for the run: preset claude_code with the boss's 3B
 // prompt appended, no setting sources (a user repo adds no hooks or
-// permissions), read-only tools pre-allowed, everything else denied through
-// canUseTool until the approval interface is wired (next phase).
+// permissions). The shared guardrails decide every call: read-only tools are
+// pre-allowed, Bash runs after the forbidden-command check, Write/Edit are
+// allowed, dangerous commands are denied, and network tools wait for the
+// human approval interface before they can pass.
 export function buildRunnerOptions(e){
   return {
     model:e.model,
@@ -44,8 +46,9 @@ export function buildRunnerOptions(e){
     permissionMode:'default',
     canUseTool:async(name,input)=>{
       const decision=preToolUseDecision(name,input);
+      if(decision.decision==='allow')return {behavior:'allow',updatedInput:input};
       if(decision.decision==='deny')return {behavior:'deny',message:decision.reason};
-      return {behavior:'deny',message:'Validation humaine requise : l’interface d’approbation du mode code arrive dans la phase suivante.'};
+      return {behavior:'deny',message:'Validation humaine requise pour cet accès réseau : demandez-la dans la conversation, puis relancez la tâche.'};
     },
   };
 }
