@@ -20,6 +20,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: 2ead1748668417f67d184d93a3fd69ec
       BRAAND_PRODUCTION_CODE_SANDBOX_INTERNET: 'true'
       BRAAND_PRODUCTION_CODE_SANDBOX_ENABLED: 'true'
+      BRAAND_VAR_LIMIT: '128'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,6 +40,7 @@ jobs:
         run: |
           export CODE_SANDBOX_CALL_TOKEN=$(openssl rand -hex 32)
           export CODE_PREVIEW_SECRET=$(openssl rand -hex 32)
+          export CODE_AGENT_PROXY_SECRET=$(openssl rand -hex 32)
           node scripts/activate-code-sandbox.mjs
       - name: Check production health and the preview address
         run: |
