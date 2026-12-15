@@ -110,6 +110,9 @@ declare namespace Cloudflare {
     BACKUP_ENCRYPTION_KEY?: string;
     BACKUP_MAINTENANCE_CONFIRMED?: string;
     BACKUP_RESTORE_ALLOWED?: string;
+    BACKUP_RETENTION_ENABLED?: string;
+    ORCHESTRATION_CHECKPOINTS_ENABLED?: string;
+    SUBAGENT_DEFAULT_BUDGET_CAP?: string;
     BACKUP_BUCKET?: R2Bucket;
     RESEND_MODE?: string;
     RESEND_API_KEY?: string;

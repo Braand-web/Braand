@@ -1,0 +1,10 @@
+export const STEP_EXECUTION_MS: number;
+export const WORK_LEASE_MS: number;
+export function leaseUntil(now: number): number;
+export function leaseExpired(leaseUntilMs: number, now: number): boolean;
+export function subagentBudgetUnits(input: {parentLimitUnits: number; consumedUnits?: number; contractMaxCredits?: number | null; defaultCap?: boolean}): {ok: boolean; code?: string; limitUnits: number; capUnits?: number; remainingUnits: number};
+export function sanitizeCheckpointState(value: unknown, depth?: number): unknown;
+export function checkpointKey(workId: string, stepId: string | null, phase: string, runId: string | null): string;
+export function failureReportFr(code: string | null | undefined, context?: {stepTitle?: string}): {code: string; titre: string; ou: string; quoiFaire: string; repriseSure: boolean};
+export function backupCapacity(input: {databaseBytes?: number | null; rows?: number; tables?: number}, limits: {sqlBytes: number; sqlRows: number; tables: number}): {ratios: Record<string, number | null>; worst: number; level: 'ok' | 'warning' | 'critical'};
+export function backupRetention(backups: {id: string; createdAt: number}[], now: number, options?: {daily?: number; weekly?: number}): {keep: string[]; prune: string[]};

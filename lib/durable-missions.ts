@@ -6,6 +6,7 @@ import {startRunBudget,finishRunBudget,type RunBudget} from './metering';
 import {activeRights,type BillingIdentity} from './billing';
 import {missionUsageIsKnown,missionCostIsSettled} from './mission-policy.mjs';
 import {modelRateSchema} from './model-protocol';
+import {leaseUntil,STEP_EXECUTION_MS} from './orchestration-policy.mjs';
 
 type DurableMission={id:string;workspace_id:string;organization_id:string;actor_id:string;approved_version:number;mandate:string;status:string;cursor:number;budget_units:number;spent_units:number;reserved_units:number;expires_at:number;next_at:number;lease_token:string|null;lease_until:number};
 type DurableStep={id:string;mission_id:string;ordinal:number;status:string;run_id:string;conversation_id:string;reserved_units:number;result:string|null;error:string|null};
@@ -148,7 +149,7 @@ export async function runDurableTick(runner?:MissionRunner){
  for(const m of stale.results){await q("UPDATE durable_steps SET status='uncertain',error='worker_interrupted' WHERE mission_id=? AND status='running'",m.id).run();await q("UPDATE runs SET status='failed',error='worker_interrupted',updated_at=? WHERE id IN (SELECT run_id FROM durable_steps WHERE mission_id=? AND status='uncertain') AND status='streaming'",now,m.id).run();await stopMission(m,'waiting_user','uncertain');waiting++;}
  const rows=await q("SELECT * FROM durable_missions WHERE id NOT IN (SELECT id FROM browser_sessions) AND status='queued' AND next_at<=? AND lease_until<=? ORDER BY next_at,id LIMIT 3",now,now).all<DurableMission>();
  for(const m of rows.results){
-  const token=uid(),lock=await q("UPDATE durable_missions SET status='running',lease_token=?,lease_until=?,updated_at=? WHERE id=? AND status='queued' AND lease_until<=?",token,now+240000,now,m.id,now).run();if(!lock.meta.changes)continue;
+  const token=uid(),lock=await q("UPDATE durable_missions SET status='running',lease_token=?,lease_until=?,updated_at=? WHERE id=? AND status='queued' AND lease_until<=?",token,leaseUntil(now),now,m.id,now).run();if(!lock.meta.changes)continue;
   try{
    await authorize(m.workspace_id,m.actor_id,'write');await requireMissionPlan(m.organization_id);const resource=await getResource(m.workspace_id,m.id),mandate=planSchema.extend({expiresAt:z.number(),stepCredits:z.number().int().positive()}).parse(JSON.parse(m.mandate));
    if(['suspended','cancelled'].includes(resource.status)){await stopMission(m,resource.status,'intervention');continue;}
@@ -175,13 +176,13 @@ export async function runDurableTick(runner?:MissionRunner){
     budget.beforeTool=assertMandate;budget.beforeModel=assertMandate;
     const emit=async(type:string,data:unknown)=>{
      if(Date.now()-lastHeartbeat>1000||type==='tool_start'){
-      await assertMandate();lastHeartbeat=Date.now();await db().batch([q('UPDATE durable_missions SET lease_until=? WHERE id=? AND lease_token=?',Date.now()+240000,m.id,token),q('UPDATE runs SET updated_at=? WHERE id=?',Date.now(),runId)]);
+      await assertMandate();lastHeartbeat=Date.now();await db().batch([q('UPDATE durable_missions SET lease_until=? WHERE id=? AND lease_token=?',leaseUntil(Date.now()),m.id,token),q('UPDATE runs SET updated_at=? WHERE id=?',Date.now(),runId)]);
      }
      const result=typeof data==='object'&&data!==null&&'result' in data?(data as {result:Record<string,unknown>}).result:null;if(result&&(result.status==='awaiting_approval'||result.kind==='connector_action'&&result.status==='pending')){needsApproval=true;if(typeof result.id==='string')approvalIds.push(result.id);}
      if(type==='text_delta'&&data&&typeof data==='object'&&'text' in data&&typeof data.text==='string'&&data.text.trim()||result&&typeof result.id==='string'&&typeof result.kind==='string')delivered=true;
      await q('INSERT INTO events(run_id,type,data,created_at) VALUES (?,?,?,?)',runId,type,JSON.stringify(data),Date.now()).run();
     };
-    const execute=runner||(await import('./agent')).runAgent;await execute(m.workspace_id,conversation.id,runId,emit,AbortSignal.any([abort.signal,AbortSignal.timeout(180000)]),budget,'approved_mission');await assertMandate();
+    const execute=runner||(await import('./agent')).runAgent;await execute(m.workspace_id,conversation.id,runId,emit,AbortSignal.any([abort.signal,AbortSignal.timeout(STEP_EXECUTION_MS)]),budget,'approved_mission');await assertMandate();
     if(!delivered)throw new AppError('Aucun résultat vérifiable n’a été enregistré pour cette étape.',502,'mission_result_missing');
     await q("UPDATE runs SET status='completed',updated_at=? WHERE id=? AND status='streaming'",Date.now(),runId).run();await finishRunBudget(budget);
     const hold=await q('SELECT status,actual FROM credit_holds WHERE id=?',budget.holdId).first<{status:string;actual:number}>();

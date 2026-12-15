@@ -1,6 +1,7 @@
 import {config, db, uid} from './server';
 import {AppError} from './core.mjs';
 import {contextSchemaStatements} from './agent-context-schema.generated.mjs';
+import {backupCapacity, backupRetention} from './orchestration-policy.mjs';
 
 // SQL remains bounded for one atomic D1 restore. Media never enters this buffer.
 // The SQL snapshot is read by pages: a Worker run may issue at most 1,000
@@ -36,6 +37,8 @@ type ObjectEntry = {key:string; size:number; digests:string[]; httpMetadata?:R2H
 type Manifest = {format:string;id:string;createdAt:number;databaseBytes:number;databaseDigests:string[];objectPages:number;objects:number;mediaBytes:number;tables:number;rows:number};
 type BackupBindings = {BUCKET?: R2Bucket; BACKUP_BUCKET?: R2Bucket};
 const bindings = () => config() as unknown as BackupBindings;
+/** B-12 hard restore ceilings, exported for capacity alerting (70%/90%). */
+export const BACKUP_LIMITS = {sqlBytes: MAX_ARCHIVE_BYTES, sqlRows: MAX_ROWS, tables: MAX_TABLES};
 const identifier = (name: string) => {if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) throw new AppError('Schéma de sauvegarde invalide.',409,'backup_schema_invalid'); return '"' + name + '"';};
 const encoder = new TextEncoder();
 function toBase64(bytes: Uint8Array) {let out = ''; for (let offset=0;offset<bytes.length;offset+=8192) out += String.fromCharCode(...bytes.subarray(offset,offset+8192)); return btoa(out);}
@@ -295,8 +298,15 @@ async function commitBackup(key: CryptoKey, id: string, state: Progress, now: nu
   if(!written){await bucket.delete(objectKey);written=await bucket.put(objectKey,stored,options);}
   if(!written)throw new AppError('La sauvegarde n’a pas été confirmée.',502,'backup_write_unknown');
   const bytes=state.bytes+stored.byteLength;
-  await db().prepare("INSERT OR IGNORE INTO operations_backups(id,object_key,status,bytes,tables_count,rows_count,objects_count,created_at) VALUES (?,?,'completed',?,?,?,?,?)")
-    .bind(id,objectKey,bytes,manifest.tables,manifest.rows,manifest.objects,now).run();
+  try {
+    await db().prepare("INSERT OR IGNORE INTO operations_backups(id,object_key,status,bytes,tables_count,rows_count,objects_count,created_at,database_bytes) VALUES (?,?,'completed',?,?,?,?,?,?)")
+      .bind(id,objectKey,bytes,manifest.tables,manifest.rows,manifest.objects,now,manifest.databaseBytes).run();
+  } catch {
+    // Migration 0027 not applied yet: the backup itself must not fail for a
+    // capacity-tracking column.
+    await db().prepare("INSERT OR IGNORE INTO operations_backups(id,object_key,status,bytes,tables_count,rows_count,objects_count,created_at) VALUES (?,?,'completed',?,?,?,?,?)")
+      .bind(id,objectKey,bytes,manifest.tables,manifest.rows,manifest.objects,now).run();
+  }
   return {id,bytes,tables:manifest.tables,rows:manifest.rows,objects:manifest.objects};
 }
 
@@ -513,4 +523,47 @@ export async function restoreEncryptedBackup(id: string, destination: D1Database
   }
   await destination.batch(statements);
   return {id,tables:archive.tables.length,rows,objects:archive.objects.length};
+}
+
+/** B-12: capacity of the latest completed backup vs the hard restore ceilings. */
+export async function latestBackupCapacity() {
+  const row = await db().prepare("SELECT id,rows_count,tables_count,created_at FROM operations_backups WHERE status='completed' ORDER BY created_at DESC LIMIT 1")
+    .first<{id: string; rows_count: number; tables_count: number; created_at: number}>();
+  if (!row) return null;
+  let databaseBytes: number | null = null;
+  try {
+    const extra = await db().prepare('SELECT database_bytes FROM operations_backups WHERE id=?').bind(row.id).first<{database_bytes: number | null}>();
+    databaseBytes = extra?.database_bytes ?? null;
+  } catch { /* pre-0027: rows/tables ratios still alert */ }
+  return {id: row.id, createdAt: row.created_at, databaseBytes, rows: row.rows_count, tables: row.tables_count,
+    ...backupCapacity({databaseBytes, rows: row.rows_count, tables: row.tables_count}, BACKUP_LIMITS)};
+}
+
+/**
+ * B-12 retention (7 daily + 4 weekly), behind BACKUP_RETENTION_ENABLED
+ * (default OFF; enable after migration 0027 and a verified restore drill).
+ * Deletes the pruned archives' objects, then stamps pruned_at — the registry
+ * row stays as history. The newest backup is never pruned.
+ */
+export async function pruneOldBackups(now = Date.now()) {
+  if (config().BACKUP_RETENTION_ENABLED !== 'true') return {pruned: [] as string[], reason: 'disabled' as const};
+  const bucket = bindings().BACKUP_BUCKET;
+  if (!bucket) return {pruned: [] as string[], reason: 'no_bucket' as const};
+  const rows = (await db().prepare("SELECT id,created_at FROM operations_backups WHERE status='completed' AND pruned_at IS NULL ORDER BY created_at DESC")
+    .all<{id: string; created_at: number}>()).results;
+  const {prune} = backupRetention(rows.map(row => ({id: row.id, createdAt: row.created_at})), now);
+  const pruned: string[] = [];
+  for (const id of prune) {
+    // Segments live under braand-backups/<id>/, the manifest at braand-backups/<id>.bin.
+    let cursor: string | undefined;
+    do {
+      const page = await bucket.list({prefix: 'braand-backups/' + id + '/', limit: 100, cursor});
+      for (const object of page.objects) await bucket.delete(object.key);
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    await bucket.delete('braand-backups/' + id + '.bin');
+    await db().prepare('UPDATE operations_backups SET pruned_at=? WHERE id=?').bind(now, id).run();
+    pruned.push(id);
+  }
+  return {pruned, reason: 'ok' as const};
 }
