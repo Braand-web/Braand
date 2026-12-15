@@ -94,7 +94,7 @@ await check('master discovers metadata, explicitly reads a method and receives i
  for(const method of SKILL_CATALOG){
   // Community methods are summarised by domain, Delio imports are grouped by
   // category; curated methods are listed individually.
-  if(method.community){assert.ok(!initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);assert.match(initial.body.system[0].text,/Méthodes communautaires vérifiées/);}
+  if(method.community){assert.ok(!initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);assert.match(initial.body.system[0].text,/Méthodes communautaires importées, non revues une à une/);}
   else if(method.delio)assert.ok(initial.body.system[0].text.includes(method.id),method.id);
   else assert.ok(initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);
   const files=await method.load('SKILL.md',BUCKET);
