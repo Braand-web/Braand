@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useState} from "react";
 import {LoaderCircle} from "lucide-react";
 import {BrandMark} from "./brand";
+import {WELCOME_CREDITS,WELCOME_DAYS} from "@/lib/welcome-credits.mjs";
 
 type LoginForm = {authenticated: boolean; browser?: string; returnTo: string; googleAvailable?: boolean; known?: boolean};
 
@@ -48,6 +49,7 @@ export function SignIn({returnTo}: {returnTo?: string}) {
  return <div className="auth-content" aria-busy={!form && !error || leaving}>
   <span className="brand-mark" aria-hidden="true"><BrandMark/></span>
   <p>{known ? "Retrouvez votre espace." : "Connectez-vous ou créez votre compte."}</p>
+  {!known && <p>{WELCOME_CREDITS} crédits offerts à l’inscription, sans carte bancaire, valables {WELCOME_DAYS} jours.</p>}
   {form && !unavailable && <a className="button secondary auth-google" href={href} aria-disabled={leaving} onClick={event => {if (leaving) {event.preventDefault(); return;} setLeaving(true);}}>
    {leaving ? <LoaderCircle size={18} className="spin" aria-hidden="true"/> : <GoogleIcon/>}
    <span>{leaving ? "Ouverture de Google…" : "Continuer avec Google"}</span>

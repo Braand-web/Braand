@@ -2,7 +2,7 @@ import Studio from "./studio";
 import type {Metadata} from "next";
 
 const title="Braand — Vos idées, vos prochains clients";
-const description="Votre assistant de création, de pages et de croissance. Un espace pour passer de l’idée à l’action.";
+const description="Pages, visuels et documents prêts à partager, décrits en français avec vos mots. 15 crédits offerts à l’inscription, forfaits dès 4 900 FCFA payés par Mobile Money.";
 const image={url:"https://braand.fun/brand/relais-app-1024.png",width:1024,height:1024,alt:"Braand"};
 
 export const metadata: Metadata = {
