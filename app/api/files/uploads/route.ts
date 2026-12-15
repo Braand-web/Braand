@@ -4,7 +4,7 @@ import {env} from "cloudflare:workers";
 import {z} from "zod";
 import {fileIdentity,getResource,failure,uid,db,config} from "@/lib/server";
 import {AppError,safeFilename} from "@/lib/core.mjs";
-import {FILE_POLICY,declaredTypeMatches,detectFileType,imageWithinPixelLimit,safeResourceDto} from "@/lib/file-policy.mjs";
+import {FILE_POLICY,declaredTypeMatches,detectFileType,imageWithinPixelLimit,safeResourceDto,scanUploadThreats} from "@/lib/file-policy.mjs";
 import {fileUploadPartCount,fileUploadPartSize,isSha256,publicUploadSession,uploadSessionExpired} from "@/lib/file-upload.mjs";
 
 type UploadSession={
@@ -169,6 +169,7 @@ async function completeUpload(request:Request){
   const detected=detectFileType(bytes),allowedTypes=FILE_POLICY.uploadTypes;
   if(!detected||!allowedTypes.has(detected))return rejectCompletedUpload(session,"file_type_unsupported","Ce format de fichier n’est pas pris en charge.",415);
   if(session.declared_mime&&session.declared_mime!=="application/octet-stream"&&!declaredTypeMatches(session.declared_mime,detected))return rejectCompletedUpload(session,"file_type_mismatch","Le type déclaré ne correspond pas au contenu du fichier.",415);
+  if(scanUploadThreats(bytes,detected))return rejectCompletedUpload(session,"file_rejected_security","Ce fichier contient des macros ou du contenu actif et ne peut pas être accepté.",415);
   if(detected.startsWith("image/")&&!imageWithinPixelLimit(bytes,detected))return rejectCompletedUpload(session,"file_rejected_security",`Image invalide ou trop grande : limite de ${FILE_POLICY.maxImageSizeLabel}.`,415);
   const duplicate=await db().prepare("SELECT id FROM files WHERE workspace_id=? AND sha256=? AND status='ready' AND id!=?").bind(tenant,session.sha256,session.file_id).first<{id:string}>();
   if(duplicate){

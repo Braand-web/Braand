@@ -349,3 +349,16 @@ html[data-design-system="muse"] .toast.toast-error .icon-button { flex: 0 0 auto
 @media (max-width:700px){.chat-background-link span{display:none}.chat-background-link{min-width:44px;min-height:44px;justify-content:center}}
 
 html[data-design-system="muse"] .platform-quick-start button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+
+/* Comparaison profonde : mode économe data + accessibilité (correctifs simples). */
+@media (prefers-reduced-data: reduce) {
+  html[data-design-system="muse"] *,html[data-design-system="muse"] *::before,html[data-design-system="muse"] *::after {
+    animation: none !important; transition: none !important; scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  html[data-design-system="muse"] :is(button,a,input,textarea,select,[tabindex]):focus-visible {
+    outline: 2px solid Highlight; outline-offset: 2px; forced-color-adjust: none;
+  }
+  html[data-design-system="muse"] :is(.button,.connector-button) { border: 1px solid ButtonText; }
+}
