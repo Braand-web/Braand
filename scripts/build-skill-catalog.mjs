@@ -80,6 +80,7 @@ for(const definition of [...definitions,...delioDefinitions]){
   const relative=path.relative(directory,full).split(path.sep).join('/');
   if(relative!=='SKILL.md'&&!relative.startsWith('references/')&&!(user&&relative.startsWith('assets/')))continue;
   const bytes=await readFile(full);
+  if(bytes.length===0)continue;
   if(bytes.length>(delio?131072:64000))throw Error('Skill file exceeds reviewed size');
   if(expectedFiles){
    const expected=expectedFiles.get(sourcePrefix+relative);

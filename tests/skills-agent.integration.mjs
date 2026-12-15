@@ -92,9 +92,11 @@ await check('master discovers metadata, explicitly reads a method and receives i
  const initial=fixture.requests[0],initialBody=JSON.stringify(initial.body);
  assert.deepEqual(initial.body.tools.filter(item=>['search_skills','read_skill'].includes(item.name)).map(item=>item.name),['search_skills','read_skill']);
  for(const method of SKILL_CATALOG){
-  // Community methods are summarised by domain; curated methods are listed individually.
-  assert.equal(initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),!method.community,method.id);
-  if(method.community)assert.match(initial.body.system[0].text,/Méthodes communautaires vérifiées/);
+  // Community methods are summarised by domain, Delio imports are grouped by
+  // category; curated methods are listed individually.
+  if(method.community){assert.ok(!initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);assert.match(initial.body.system[0].text,/Méthodes communautaires vérifiées/);}
+  else if(method.delio)assert.ok(initial.body.system[0].text.includes(method.id),method.id);
+  else assert.ok(initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);
   const files=await method.load('SKILL.md',BUCKET);
   for(const content of Object.values(files))assert.ok(!initialBody.includes(JSON.stringify(content.slice(0,Math.min(240,content.length))).slice(1,-1)),`Initial prompt leaked method corpus: ${method.id}`);
  }
