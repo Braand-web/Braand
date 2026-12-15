@@ -1,0 +1,14 @@
+export const NOTIFICATION_CATEGORIES: readonly {id: string; label: string; hint: string}[];
+export const NOTIFICATION_CHANNELS: readonly string[];
+export const DIGEST_MODES: readonly string[];
+export type NotificationPreference = {category: string; channel: string; enabled: boolean; digest: string};
+export function defaultNotificationPreferences(): NotificationPreference[];
+export function mergeNotificationPreferences(stored?: {category: string; channel: string; enabled: number | boolean; digest: string}[]): NotificationPreference[];
+export function preferenceAllows(preferences: NotificationPreference[], category: string, channel: string): boolean;
+export function notificationDigest(notifications?: {id: string; category: string; title: string; status: string; created_at: number}[], options?: {now?: number; limit?: number}): {generatedAt: number; unread: number; byCategory: Record<string, number>; actionable: {id: string; category: string; title: string; createdAt: number}[]; summary: string};
+export const GOAL_STATUSES: readonly string[];
+export function clampProgress(value: unknown): number;
+export function dueCommitments(events?: {id: string; goal_id: string; kind: string; body: string; due_at: number | null}[], options?: {now?: number; horizonMs?: number}): {id: string; goalId: string; body: string; dueAt: number; overdue: boolean}[];
+export const FEED_DAILY_LIMIT: number;
+export function deriveFeedUnits(input: {goals?: {id: string; title: string; detail?: string; status: string; progress: number}[]; report?: {id?: string; title?: string; summary?: string} | null; ideas?: {id?: string; title: string; body?: string; summary?: string}[]; date?: string}): {kind: string; title: string; body: string; sourceRef: string | null; dedupeKey: string}[];
+export function voiceCapability(input?: {browserDictation?: boolean | null; asrAvailable?: boolean}): {dictation: string; serverTranscription: string};

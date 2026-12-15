@@ -16,6 +16,9 @@ declare namespace Cloudflare {
     ROUTINES_STAGING_VERIFIED?: string;
     MEMORY_NIGHT_ENABLED?: string;
     MEMORY_NIGHT_MAX_CREDITS?: string;
+    FEED_ENABLED?: string;
+    PUSH_ENABLED?: string;
+    PUSH_VAPID_PUBLIC_KEY?: string;
     FAL_CONFIG_JSON?:string;
     FAL_PRICING_POLICY_JSON?:string;
     FAL_GENERATION_ENABLED?:string;

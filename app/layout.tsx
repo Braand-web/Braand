@@ -5,6 +5,7 @@ import "./file-upload.css";
 import "@/components/file-preview/file-preview.css";
 import { FilePreviewProvider } from "@/components/file-preview/file-preview-provider";
 import {AppearanceProvider} from "@/components/appearance-provider";
+import {PwaRegister} from "@/components/pwa-register";
 import {ACCENT_INIT_SCRIPT} from "@/lib/appearance";
 import "./appearance.css";
 import "./tokens.css";
@@ -37,7 +38,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{__html: ACCENT_INIT_SCRIPT}}/>
         <link rel="preload" href="/fonts/Manrope.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
       </head>
-      <body className="antialiased"><AppearanceProvider><FilePreviewProvider>{children}</FilePreviewProvider></AppearanceProvider></body>
+      <body className="antialiased"><PwaRegister/><AppearanceProvider><FilePreviewProvider>{children}</FilePreviewProvider></AppearanceProvider></body>
     </html>
   );
 }
