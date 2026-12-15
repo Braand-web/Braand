@@ -60,7 +60,8 @@ async function route(request, env) {
     const preview = url.pathname.match(/^\/__preview\/([a-f0-9]{48})\/(.*)$/);
     if (preview) {
       if (request.method === 'POST') return text('L’aperçu n’envoie pas de formulaire.', 405);
-      const row = await env.DB.prepare('SELECT resource_id,workspace_id FROM site_preview_tokens WHERE token=? AND expires_at>?').bind(preview[1], Date.now()).first();
+      const tokenHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(preview[1])))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const row = await env.DB.prepare('SELECT resource_id,workspace_id FROM site_preview_tokens WHERE token=? AND expires_at>?').bind(tokenHash, Date.now()).first();
       if (!row) return text('Cet aperçu a expiré. Rouvrez-le depuis Braand.', 410);
       return serveFile(env, `sites/${row.workspace_id}/${row.resource_id}/draft/`, preview[2], {preview: true});
     }

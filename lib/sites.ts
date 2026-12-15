@@ -169,7 +169,10 @@ export async function checkSite(who:BillingIdentity,raw:unknown,launch?:Launch){
 export async function sitePreviewUrl(who:BillingIdentity,siteId:string){
  await authorize(who.tenant,who.user.userId,'read');const resource=await siteResource(who,siteId),origin=await sitesOrigin();
  const token=hex(crypto.getRandomValues(new Uint8Array(24)).buffer);
- await db().batch([db().prepare('INSERT INTO site_preview_tokens(token,resource_id,workspace_id,expires_at) VALUES (?,?,?,?)').bind(token,resource.id,who.tenant,Date.now()+30*60000),db().prepare('DELETE FROM site_preview_tokens WHERE expires_at<?').bind(Date.now())]);
+ // B-42: only the SHA-256 of the preview token is stored; a database leak
+ // cannot be replayed as a preview link. The sites handler hashes likewise.
+ const tokenHash=await sha(new TextEncoder().encode(token));
+ await db().batch([db().prepare('INSERT INTO site_preview_tokens(token,resource_id,workspace_id,expires_at) VALUES (?,?,?,?)').bind(tokenHash,resource.id,who.tenant,Date.now()+30*60000),db().prepare('DELETE FROM site_preview_tokens WHERE expires_at<?').bind(Date.now())]);
  return {url:`${origin}/__preview/${token}/`,expiresInMinutes:30};
 }
 async function entitlement(who:BillingIdentity,resourceId:string){
