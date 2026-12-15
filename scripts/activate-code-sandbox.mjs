@@ -22,7 +22,9 @@ const patch=async(script,update)=>{
 const subdomain=(await api('/workers/subdomain')).subdomain;
 if(!/^[a-z0-9-]+$/.test(subdomain||''))throw Error('No workers.dev subdomain on this account; enable it in Workers & Pages first');
 const origin='https://'+sandbox+'.'+subdomain+'.workers.dev';
-await patch(sandbox,[{type:'plain_text',name:'CODE_SANDBOX_ENABLED',text:'true'},{type:'plain_text',name:'CODE_SANDBOX_INTERNET',text:'true'},{type:'secret_text',name:'CODE_SANDBOX_CALL_TOKEN',text:callToken},{type:'secret_text',name:'CODE_PREVIEW_SECRET',text:previewSecret}]);
+const internet=process.env.BRAAND_ACTIVATE_SANDBOX_INTERNET==='true';
+if(internet)console.log('WARNING: sandbox container internet explicitly enabled; egress allowlist is defence in depth, not a firewall.');
+await patch(sandbox,[{type:'plain_text',name:'CODE_SANDBOX_ENABLED',text:'true'},{type:'plain_text',name:'CODE_SANDBOX_INTERNET',text:internet?'true':'false'},{type:'secret_text',name:'CODE_SANDBOX_CALL_TOKEN',text:callToken},{type:'secret_text',name:'CODE_PREVIEW_SECRET',text:previewSecret}]);
 const proxySecret=process.env.CODE_AGENT_PROXY_SECRET;
 if(proxySecret&&!/^[a-f0-9]{64}$/.test(proxySecret))throw Error('CODE_AGENT_PROXY_SECRET must be 64 hex characters; nothing changed');
 const count=await patch(main,[{type:'service',name:'CODE_SANDBOX',service:sandbox},{type:'plain_text',name:'CODE_SANDBOX_ENABLED',text:'true'},{type:'secret_text',name:'CODE_SANDBOX_CALL_TOKEN',text:callToken},{type:'secret_text',name:'CODE_PREVIEW_SECRET',text:previewSecret},{type:'plain_text',name:'CODE_PREVIEW_ORIGIN',text:origin},...(proxySecret?[{type:'secret_text',name:'CODE_AGENT_PROXY_SECRET',text:proxySecret}]:[])]);

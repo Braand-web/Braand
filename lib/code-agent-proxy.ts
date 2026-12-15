@@ -84,13 +84,16 @@ const bearer=(request:Request)=>{
 };
 // Ceiling for one call with `tokens` of output — same formula as metering,
 // plus the OpenRouter funding fee so the ceiling never under-counts a settle.
-const ceilingUnits=(inputTokens:number,tokens:number,rate:ModelRate)=>Math.ceil(((Math.ceil(inputTokens*1.2)*Math.max(rate.input,rate.cacheWrite,rate.cacheWriteHour||0)+tokens*rate.output)/1e6*rate.usdXaf+rate.overheadXaf)*(rate.provider==='openrouter'?1+(rate.fundingFeeBps||0)/10000:1)/4*100);
+export const CODE_AGENT_PROXY_LIMITS=Object.freeze({bodyBytes:4*1024*1024,messages:2000,maxOutputTokens:32768,maxInputTokens:250000,callsPerSession:1000});
+// Ceiling uses the REAL estimated input of this call (B-08: it used to be
+// computed with 1 input token, so a huge context blew the hold in one call).
+export const codeAgentCeilingUnits=(inputTokens:number,tokens:number,rate:ModelRate)=>Math.ceil(((Math.ceil(inputTokens*1.2)*Math.max(rate.input,rate.cacheWrite,rate.cacheWriteHour||0)+tokens*rate.output)/1e6*rate.usdXaf+rate.overheadXaf)*(rate.provider==='openrouter'?1+(rate.fundingFeeBps||0)/10000:1)/4*100);
 // Settled units for the hold so far — same row semantics as the chat metering
 // (a shared hold may contain rows from several providers).
 const consumedUnits=async(holdId:string,rate:ModelRate)=>{
   const rows=await db().prepare('SELECT usage,status,provider,cost_xaf,rate FROM provider_usage WHERE hold_id=?').bind(holdId).all<{usage:string|null;status:string;provider:string;cost_xaf:number|null;rate:string}>();
   if(rows.results.some(row=>['pending','unknown'].includes(row.status)))throw new AppError('Un coût du mode code reste à rapprocher.',409,'usage_unknown');
-  return rows.results.reduce((n,row)=>n+(['complete','estimated'].includes(row.status)?requestCostUnits(row,row.rate?modelRateSchema.parse(JSON.parse(row.rate)):rate,usageUnits):0),0);
+  return {units:rows.results.reduce((n,row)=>n+(['complete','estimated'].includes(row.status)?requestCostUnits(row,row.rate?modelRateSchema.parse(JSON.parse(row.rate)):rate,usageUnits):0),0),calls:rows.results.length};
 };
 
 // The launcher for one code-mode task: reserve the budget hold, mint the
@@ -101,7 +104,7 @@ export async function startCodeAgentTask(who:BillingIdentity,p:{conversationId:s
   const session={tenant:who.tenant,organization:who.organization,userId:who.user.userId,conversationId:p.conversationId,workId:p.workId,holdId:hold.id,model:p.model,budgetUnits:hold.units};
   const env=config() as ProxyConfig;
   const token=await signCodeAgentSession(session,env.CODE_AGENT_PROXY_SECRET||'');
-  return {session,holdId:hold.id,containerEnv:codeAgentRunnerEnv({session,token,proxyBaseUrl:p.proxyBaseUrl,agentName:p.agentName,saasName:p.saasName,prompt3B:p.prompt3B,maxTurns:p.maxTurns??200})};
+  return {session,holdId:hold.id,containerEnv:codeAgentRunnerEnv({session,token,proxyBaseUrl:p.proxyBaseUrl,agentName:p.agentName,saasName:p.saasName,maxTurns:p.maxTurns??200}),stdinTask:{promptAppend:p.prompt3B}};
 }
 
 export async function handleCodeAgentProxy(request:Request,env:ProxyEnv,now=Date.now()):Promise<Response>{
@@ -114,26 +117,38 @@ export async function handleCodeAgentProxy(request:Request,env:ProxyEnv,now=Date
     const session=await verifyCodeAgentSession(bearer(request),env.CODE_AGENT_PROXY_SECRET||'',now);
     if(!session)return apiError(401,'authentication_error','Jeton de session du mode code invalide ou expiré.');
     const provider=codeAgentProvider(env),upstream=provider==='openrouter'?'https://openrouter.ai':'https://api.anthropic.com';
-    const body=modelRecordSchema.parse(await request.json());
-    if(body.model!==session.model)return apiError(400,'invalid_request_error','Modèle refusé : la session du mode code est limitée à '+session.model+'.');
+    // Bounded body (B-08): refuse oversized payloads before parsing.
+    if(Number(request.headers.get('content-length')||0)>CODE_AGENT_PROXY_LIMITS.bodyBytes)return apiError(413,'invalid_request_error','Corps de requête trop volumineux.');
+    const raw=await request.text();
+    if(new TextEncoder().encode(raw).byteLength>CODE_AGENT_PROXY_LIMITS.bodyBytes)return apiError(413,'invalid_request_error','Corps de requête trop volumineux.');
+    let parsedBody:unknown;try{parsedBody=JSON.parse(raw);}catch{return apiError(400,'invalid_request_error','JSON invalide.');}
+    const incoming=modelRecordSchema.parse(parsedBody);
+    if(incoming.model!==session.model)return apiError(400,'invalid_request_error','Modèle refusé : la session du mode code est limitée à '+session.model+'.');
+    if(!Array.isArray(incoming.messages)||incoming.messages.length>CODE_AGENT_PROXY_LIMITS.messages)return apiError(400,'invalid_request_error','Messages invalides ou trop nombreux.');
+    // Field allowlist (B-08): server tools, MCP servers, containers and any
+    // other passthrough field never reach upstream.
+    const tools=Array.isArray(incoming.tools)?incoming.tools:undefined;
+    if(tools&&tools.some(tool=>tool&&typeof tool==='object'&&'type' in tool&&(tool as {type?:unknown}).type!==undefined&&(tool as {type?:unknown}).type!=='custom'))return apiError(400,'invalid_request_error','Outils serveur refusés dans le mode code.');
+    const body:Record<string,unknown>={};
+    for(const field of ['model','messages','system','tools','tool_choice','max_tokens','temperature','top_p','top_k','stop_sequences','stream','thinking','metadata'])if(incoming[field]!==undefined)body[field]=incoming[field];
     const rate=verifiedRate(env,provider,session.model,now),key=apiKey(env,provider),headers=upstreamHeaders(provider,key);
-    // Token counting costs nothing; it only checks the context budget.
-    // OpenRouter exposes no Anthropic count_tokens endpoint: estimate locally
-    // with the same byte-based rule as the chat path.
+    // Real input size of THIS call, same conservative estimator as the chat
+    // path; it feeds both count_tokens and the budget ceiling below.
+    const inputTokens=estimateInputTokens(body);
+    if(inputTokens>CODE_AGENT_PROXY_LIMITS.maxInputTokens)return apiError(400,'invalid_request_error','Contexte trop volumineux pour le mode code.');
+    // Token counting is answered locally for every provider: relaying it
+    // upstream unmeasured was part of B-08.
     if(suffix.endsWith('/count_tokens')){
-      if(provider==='anthropic'){
-        const response=await fetch(upstream+suffix,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])});
-        return new Response(response.body,{status:response.status,headers:{'Content-Type':response.headers.get('content-type')||'application/json','Cache-Control':'private, no-store'}});
-      }
-      return Response.json({input_tokens:estimateInputTokens(body)},{headers:{'Cache-Control':'private, no-store'}});
+      return Response.json({input_tokens:inputTokens},{headers:{'Cache-Control':'private, no-store'}});
     }
     if(provider==='openrouter'){body.model=OPENROUTER_MODEL_NAMES[session.model];body.provider={require_parameters:true,allow_fallbacks:true};}
-    const consumed=await consumedUnits(session.holdId,rate);
-    const available=session.budgetUnits-consumed;
-    const requestedOutputTokens=typeof body.max_tokens==='number'&&Number.isSafeInteger(body.max_tokens)&&body.max_tokens>0?body.max_tokens:32000;
-    if(ceilingUnits(1,1,rate)>available)throw new AppError('Le budget du mode code pour cette tâche est épuisé ou insuffisant.',402,'budget_exhausted');
+    const consumedState=await consumedUnits(session.holdId,rate);
+    if(consumedState.calls>=CODE_AGENT_PROXY_LIMITS.callsPerSession)throw new AppError('Nombre d’appels du mode code atteint pour cette tâche.',429,'code_agent_call_limit');
+    const available=session.budgetUnits-consumedState.units;
+    const requestedOutputTokens=Math.min(typeof body.max_tokens==='number'&&Number.isSafeInteger(body.max_tokens)&&body.max_tokens>0?body.max_tokens:32000,CODE_AGENT_PROXY_LIMITS.maxOutputTokens);
+    if(codeAgentCeilingUnits(inputTokens,1,rate)>available)throw new AppError('Le budget du mode code pour cette tâche est épuisé ou insuffisant.',402,'budget_exhausted');
     let low=1,high=requestedOutputTokens;
-    while(low<high){const mid=Math.ceil((low+high)/2);if(ceilingUnits(1,mid,rate)<=available)low=mid;else high=mid-1;}
+    while(low<high){const mid=Math.ceil((low+high)/2);if(codeAgentCeilingUnits(inputTokens,mid,rate)<=available)low=mid;else high=mid-1;}
     if(low<Math.min(128,requestedOutputTokens))throw new AppError('Le budget restant du mode code est trop bas pour une réponse utile.',402,'budget_exhausted');
     body.max_tokens=low;
     const id=uid();
