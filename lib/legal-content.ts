@@ -29,13 +29,13 @@ export const LEGAL_CONTENT: PublicPage[] = [
       ]},
       {id:'paiements',title:'Forfaits et conditions commerciales',paragraphs:[
         'Les offres et leurs limites se consultent dans Paramètres, puis Facturation. Un prix affiché ne signifie pas que le paiement est ouvert. Les règles applicables à un achat doivent être présentées avant sa confirmation, notamment le prix total, la durée, les taxes éventuelles et les conditions de renouvellement.',
-        'L’encaissement reste soumis à l’activation et à la validation du parcours commercial. Les conditions de rétractation, d’annulation et de remboursement applicables à l’exploitant et au client doivent être finalisées avant l’ouverture des ventes. Cette version ne supprime aucun droit impératif du consommateur.',
+        'Les règles de remboursement sont décrites sur la page Remboursement (/remboursement) : demande par ticket support dans l’application, décision sous 10 jours ouvrés après identification du paiement, aucun transfert d’argent automatique dans l’application. Cette version ne supprime aucun droit impératif du consommateur. [À COMPLÉTER PAR L’EXPLOITANT : régime de TVA/taxes affiché avant paiement]',
       ]},
       {id:'contact',title:'Questions et version du document',paragraphs:[
-        'Pour une question sur l’accès, un résultat, un contenu ou une action, écrivez à novacore629@gmail.com en indiquant les références utiles, sans joindre de secret. Un signalement ne déclenche pas automatiquement une suppression, un paiement ou un remboursement.',
-        'L’identité juridique complète de l’exploitant, le pays d’établissement, les informations d’immatriculation éventuellement requises et le cadre contractuel applicable restent à compléter. Aucune juridiction ou clause d’arbitrage n’est inventée dans cette version. Les obligations légales applicables demeurent réservées.',
+        'Pour une question sur l’accès, un résultat, un contenu ou une action, ouvrez un ticket dans Paramètres → Aide et raccourcis → Support (première réponse sous 1 jour ouvré pour un blocage de compte ou de paiement, 2 jours ouvrés sinon), ou écrivez à novacore629@gmail.com, contact actuel en attendant [À COMPLÉTER PAR L’EXPLOITANT : adresse e-mail au domaine braand.fun, à créer et tester]. Ne joignez jamais de secret.',
+        'Exploitant : [À COMPLÉTER PAR L’EXPLOITANT : identité juridique complète (nom ou dénomination)], [À COMPLÉTER PAR L’EXPLOITANT : pays d’établissement et adresse professionnelle], [À COMPLÉTER PAR L’EXPLOITANT : statut et numéro d’immatriculation, si requis]. [À COMPLÉTER PAR L’EXPLOITANT : droit applicable et juridiction compétente] Aucune juridiction ou clause d’arbitrage n’est inventée dans cette version.',
       ]},
-    ],questions:[],related:['/confidentialite','/mentions-legales'],
+    ],questions:[],related:['/confidentialite','/mentions-legales','/remboursement'],
   },
   {
     path:'/confidentialite',label:'Politique de confidentialité',legal:true,
@@ -61,13 +61,13 @@ export const LEGAL_CONTENT: PublicPage[] = [
       ]},
       {id:'conservation',title:'Conservation et sécurité',paragraphs:[
         'Les accès à l’espace, aux conversations et aux fichiers sont soumis aux contrôles du serveur. Les pages publiques de présentation ne sont pas construites à partir de vos données privées. Une exclusion des moteurs de recherche n’est pas, à elle seule, une protection d’accès.',
-        'Les durées précises de conservation par catégorie, les modalités de suppression et l’articulation avec les sauvegardes et obligations de conservation restent à documenter. Cette version ne promet ni suppression instantanée de toute copie, ni certification de sécurité.',
+        'Durées appliquées ou visées, à valider par l’exploitant [À COMPLÉTER PAR L’EXPLOITANT : durées de conservation validées par catégorie] : conversations et ressources jusqu’à suppression par l’utilisateur ou du compte ; fichiers supprimés purgés après 30 jours ; tickets support conservés 24 mois après fermeture ; sauvegardes chiffrées en rotation 7 quotidiennes + 4 hebdomadaires lorsque la rétention est activée ; pièces financières (factures, journal des crédits, règlements de remboursement) conservées sous forme anonymisée pour les obligations comptables. La suppression du compte efface l’espace personnel et les sessions ; elle ne promet ni suppression instantanée des sauvegardes déjà émises, qui expirent par rotation, ni certification de sécurité.',
       ]},
       {id:'demandes',title:'Exercer une demande de confidentialité',paragraphs:[
-        'Écrivez à novacore629@gmail.com pour une question ou une demande portant sur vos données. Indiquez l’adresse de votre compte et la nature de la demande, sans envoyer de mot de passe ni de clé secrète. Des éléments proportionnés peuvent être nécessaires pour vérifier l’identité et éviter une divulgation à un tiers.',
-        'Selon les règles qui vous sont applicables, vous pouvez disposer notamment de droits d’accès, de rectification, d’effacement, de limitation, d’opposition ou de portabilité. Leur périmètre, les délais, l’autorité compétente et les coordonnées du responsable doivent être précisés dans la version finalisée. Une demande sera examinée dans le cadre applicable, sans promesse d’un résultat automatique.',
+        'Vous pouvez exporter vos données (JSON) et supprimer votre compte directement dans Paramètres → Général → Vos données. L’export couvre votre espace personnel et les lignes à votre nom, sans les secrets ; le contenu binaire des fichiers se télécharge depuis l’espace Fichiers. La suppression demande de taper SUPPRIMER et de confirmer votre e-mail ; elle est bloquée tant qu’un abonnement actif, un paiement en vérification ou une opération sur crédits est en cours, et un reçu de suppression vous est remis. Pour toute autre demande, ouvrez un ticket support catégorie Confidentialité ou écrivez à novacore629@gmail.com, sans mot de passe ni clé secrète.',
+        'Selon les règles qui vous sont applicables, vous pouvez disposer notamment de droits d’accès, de rectification, d’effacement, de limitation, d’opposition ou de portabilité. Responsable du traitement : [À COMPLÉTER PAR L’EXPLOITANT : responsable du traitement des données et contact confidentialité]. L’autorité compétente dépend de l’établissement de l’exploitant et sera précisée avec cette identité.',
       ]},
-    ],questions:[],related:['/mentions-legales','/conditions-utilisation'],
+    ],questions:[],related:['/mentions-legales','/conditions-utilisation','/remboursement'],
   },
   {
     path:'/mentions-legales',label:'Mentions légales',legal:true,
@@ -77,7 +77,7 @@ export const LEGAL_CONTENT: PublicPage[] = [
     sections:[
       {id:'edition',title:'Édition du service',paragraphs:[
         'Nom du service : Braand. Adresse du site : https://braand.fun. Contact : novacore629@gmail.com.',
-        'L’identité civile ou la dénomination juridique de l’exploitant, son pays d’établissement, son adresse professionnelle, son statut et son numéro d’immatriculation lorsqu’il est requis n’ont pas encore été fournis. La responsabilité de publication et les autres mentions obligatoires doivent être renseignées en fonction de cette situation.',
+        'Exploitant : [À COMPLÉTER PAR L’EXPLOITANT : identité juridique complète (nom ou dénomination)] — [À COMPLÉTER PAR L’EXPLOITANT : pays d’établissement et adresse professionnelle] — [À COMPLÉTER PAR L’EXPLOITANT : statut et numéro d’immatriculation, si requis]. Contact au domaine : [À COMPLÉTER PAR L’EXPLOITANT : adresse e-mail au domaine braand.fun, à créer et tester] (en attendant, le contact Gmail ci-dessus est le seul actif). La responsabilité de publication sera renseignée avec cette identité.',
       ]},
       {id:'hebergement',title:'Infrastructure technique',paragraphs:[
         'L’application utilise actuellement Cloudflare Workers, D1 et R2 pour son exécution, sa base et ses fichiers. Le domaine est enregistré auprès de Hostinger et sa gestion DNS utilise Cloudflare. L’enregistrement du domaine et l’hébergement applicatif sont deux services distincts.',
@@ -91,8 +91,32 @@ export const LEGAL_CONTENT: PublicPage[] = [
         'Pour une erreur, un contenu contesté, une demande d’identification ou une question sur ces informations, écrivez à novacore629@gmail.com. Fournissez l’URL ou la référence utile et expliquez le problème, sans communiquer de données secrètes.',
         'Cette version ne constitue pas une validation de conformité ni une identification complète de l’exploitant. Elle doit être complétée avec les informations réelles avant de pouvoir tenir ce rôle.',
       ]},
-    ],questions:[],related:['/confidentialite','/conditions-utilisation'],
+    ],questions:[],related:['/confidentialite','/conditions-utilisation','/remboursement'],
+  },
+  {
+    path:'/remboursement',label:'Remboursement',legal:true,
+    title:'Politique de remboursement de Braand',description:'Comment demander un remboursement Braand : ticket support, délais annoncés, effet sur les crédits et l’abonnement, limites honnêtes.',
+    heading:'Politique de remboursement de Braand',
+    answer:'Un remboursement se demande par ticket support dans l’application (catégorie Remboursement). Première réponse sous 2 jours ouvrés, décision sous 10 jours ouvrés après identification du paiement. Aucun transfert d’argent n’est exécuté automatiquement dans l’application : un remboursement confirmé est effectué par le moyen de paiement d’origine lorsque c’est possible, puis enregistré avec sa référence.',
+    sections:[
+      {id:'demande',title:'Faire une demande',paragraphs:[
+        'Ouvrez Paramètres → Aide et raccourcis → Support, catégorie Remboursement, en indiquant la date, le montant en FCFA et la référence de la transaction si vous l’avez. Ne joignez jamais un code secret, un mot de passe ou un code de validation : le support ne les demandera jamais.',
+        'Si vous ne pouvez plus vous connecter, écrivez à novacore629@gmail.com depuis l’adresse du compte. [À COMPLÉTER PAR L’EXPLOITANT : adresse e-mail au domaine braand.fun, à créer et tester]',
+      ]},
+      {id:'delais',title:'Délais annoncés',paragraphs:[
+        'Première réponse : 1 jour ouvré pour un blocage de compte ou de paiement, 2 jours ouvrés pour les autres demandes. Décision de remboursement : 10 jours ouvrés après identification du paiement. Ce sont des délais cibles en jours ouvrés (lundi au vendredi) ; si une vérification auprès du service de paiement prend plus longtemps, le ticket vous tient informé au lieu de rester sans réponse.',
+        'Le délai de réception effective des fonds dépend ensuite du moyen de paiement (Mobile Money ou autre) et n’est pas maîtrisé par Braand.',
+      ]},
+      {id:'effets',title:'Effet sur les crédits et l’abonnement',paragraphs:[
+        'Remboursement total d’un achat : les crédits encore disponibles issus de cet achat sont retirés et l’abonnement acheté est annulé. Remboursement partiel : les crédits encore disponibles sont retirés au prorata du montant remboursé, les dates d’abonnement sont conservées.',
+        'Les crédits déjà consommés ou expirés ne peuvent pas être retirés : si le remboursement confirmé dépasse les crédits restants, cet écart vous est indiqué avant confirmation. Aucun solde négatif n’est créé.',
+      ]},
+      {id:'limites',title:'Limites et cas particuliers',paragraphs:[
+        'Un paiement non identifié, déjà remboursé, ou contesté auprès du service de paiement doit d’abord être rapproché : la décision attend ce rapprochement. Un remboursement effectué directement par le service de paiement (contestation) entraîne le retrait des crédits correspondants après vérification.',
+        'Cette page ne supprime aucun droit impératif du consommateur. Exploitant : [À COMPLÉTER PAR L’EXPLOITANT : identité juridique complète (nom ou dénomination)] — [À COMPLÉTER PAR L’EXPLOITANT : droit applicable et juridiction compétente] — [À COMPLÉTER PAR L’EXPLOITANT : régime de TVA/taxes affiché avant paiement]',
+      ]},
+    ],questions:[],related:['/conditions-utilisation','/confidentialite','/mentions-legales'],
   },
 ];
-export const CONTENT_UPDATED='2026-10-24';
+export const CONTENT_UPDATED='2026-12-15';
 export function publicPage(path:string){return LEGAL_CONTENT.find(page=>page.path===path);}

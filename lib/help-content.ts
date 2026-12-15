@@ -5,6 +5,7 @@ export const HELP_CATEGORIES = [
   { id: "connectors", label: "Connecteurs" },
   { id: "billing", label: "Crédits et facturation" },
   { id: "privacy", label: "Confidentialité" },
+  { id: "support", label: "Support et compte" },
   { id: "shortcuts", label: "Raccourcis clavier" },
 ] as const;
 
@@ -155,6 +156,78 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
     ],
     related: ["connecteurs-et-autorisations", "discussions-et-fichiers", "credits-et-facturation"],
     action: { label: "Lire la politique de confidentialité", href: "/confidentialite" },
+  },
+  {
+    slug: "support-et-delais",
+    title: "Contacter le support et délais de réponse",
+    category: "support",
+    summary: "Ouvrir un ticket dans l’application et connaître les délais de première réponse annoncés.",
+    excerpt: "Ticket support intégré, catégories, délais en jours ouvrés et informations à ne jamais joindre.",
+    keywords: ["support", "ticket", "aide", "délai", "réponse", "problème", "contact"],
+    questions: [
+      { id: "support-open", question: "Comment ouvrir un ticket support ?", answer: "Dans l’application, ouvrez Paramètres puis Aide et raccourcis : le formulaire Support permet de choisir une catégorie, un sujet et un message. Vos tickets et leurs réponses restent visibles au même endroit.", keywords: ["ticket", "formulaire"] },
+      { id: "support-delays", question: "Sous quel délai le support répond-il ?", answer: "Première réponse sous 1 jour ouvré pour un blocage de compte ou de paiement, 2 jours ouvrés pour les autres demandes. Une décision de remboursement est annoncée sous 10 jours ouvrés après identification du paiement. Ce sont des délais cibles en jours ouvrés, pas une garantie de résolution.", keywords: ["délai", "jours ouvrés"] },
+      { id: "support-secrets", question: "Que ne faut-il jamais joindre à un ticket ?", answer: "Jamais un mot de passe, un code de validation, un code secret Mobile Money ou une clé d’accès. Le support ne les demandera jamais ; un ticket qui en contient est refusé.", keywords: ["mot de passe", "code secret"] },
+    ],
+    sections: [
+      { id: "ouvrir-ticket", title: "Ouvrir et suivre un ticket", paragraphs: ["Choisissez la catégorie la plus proche (compte, paiement, remboursement, crédits, technique, confidentialité). Décrivez ce qui s’est passé, ce que vous attendiez et, pour un paiement, sa date, son montant et sa référence si vous l’avez."], steps: ["Ouvrez Paramètres → Aide et raccourcis.", "Choisissez une catégorie et un sujet clair.", "Décrivez le problème sans secret.", "Suivez la réponse dans la liste de vos tickets ; vous pouvez répondre ou fermer le ticket."] },
+      { id: "delais-annonces", title: "Délais annoncés", paragraphs: ["Les délais sont en jours ouvrés (lundi au vendredi) : 1 jour pour un blocage de compte ou de paiement, 2 jours pour les autres demandes, 10 jours pour une décision de remboursement après identification du paiement. Si une vérification externe prend plus longtemps, le ticket vous tient informé."] },
+    ],
+    related: ["credits-et-facturation", "remboursements", "vos-donnees"],
+  },
+  {
+    slug: "remboursements",
+    title: "Demander un remboursement",
+    category: "support",
+    summary: "La démarche de remboursement, ses délais et son effet sur vos crédits et votre abonnement.",
+    excerpt: "Ticket catégorie Remboursement, décision sous 10 jours ouvrés, crédits retirés au prorata.",
+    keywords: ["remboursement", "rembourser", "paiement", "mobile money", "annulation"],
+    questions: [
+      { id: "refund-how", question: "Comment demander un remboursement ?", answer: "Ouvrez un ticket support catégorie Remboursement avec la date, le montant en FCFA et la référence de transaction si vous l’avez. Ne joignez jamais de code secret.", keywords: ["demande", "ticket"] },
+      { id: "refund-credits", question: "Que deviennent mes crédits si je suis remboursé ?", answer: "Remboursement total : les crédits encore disponibles de cet achat sont retirés et l’abonnement acheté est annulé. Remboursement partiel : retrait au prorata, dates d’abonnement conservées. Les crédits déjà consommés ne peuvent pas être retirés ; l’écart éventuel vous est indiqué avant confirmation.", keywords: ["crédits", "abonnement"] },
+      { id: "refund-auto", question: "Le remboursement est-il automatique ?", answer: "Non. Aucun transfert d’argent n’est exécuté automatiquement dans l’application : après décision, le remboursement confirmé est effectué par le moyen de paiement d’origine lorsque c’est possible, puis enregistré avec sa référence. Le délai de réception dépend ensuite du moyen de paiement.", keywords: ["automatique", "délai"] },
+    ],
+    sections: [
+      { id: "demarche", title: "La démarche", paragraphs: ["La page Remboursement du site décrit les règles complètes. En résumé : demande par ticket, première réponse sous 2 jours ouvrés, décision sous 10 jours ouvrés après identification du paiement. Un paiement non identifié ou déjà contesté doit d’abord être rapproché."] },
+    ],
+    related: ["support-et-delais", "credits-et-facturation"],
+    action: { label: "Lire la politique de remboursement", href: "/remboursement" },
+  },
+  {
+    slug: "vos-donnees",
+    title: "Exporter ou supprimer votre compte",
+    category: "support",
+    summary: "Télécharger vos données en JSON et supprimer définitivement votre compte, avec les limites honnêtes.",
+    excerpt: "Export JSON de l’espace personnel, suppression confirmée, pièces financières anonymisées conservées.",
+    keywords: ["export", "supprimer compte", "données", "effacement", "télécharger"],
+    questions: [
+      { id: "data-export", question: "Comment exporter mes données ?", answer: "Paramètres → Général → Vos données → Exporter mes données. Vous téléchargez un fichier JSON de votre espace personnel et des lignes à votre nom. Les secrets n’y figurent jamais et le contenu binaire des fichiers se télécharge depuis l’espace Fichiers.", keywords: ["json", "télécharger"] },
+      { id: "data-delete", question: "Comment supprimer mon compte ?", answer: "Paramètres → Général → Vos données → Supprimer mon compte, puis tapez SUPPRIMER et confirmez votre e-mail. La suppression efface votre espace personnel, vos conversations, vos fichiers et vos sessions, et vous remet un reçu de suppression.", keywords: ["suppression", "définitif"] },
+      { id: "data-delete-blocked", question: "Pourquoi la suppression peut-elle être bloquée ?", answer: "Tant qu’un abonnement est actif, un paiement en vérification ou une opération sur crédits en cours, la suppression attend leur règlement. L’écran vous dit exactement ce qui bloque. Les crédits restants sont perdus : exportez et téléchargez vos fichiers avant.", keywords: ["bloqué", "abonnement"] },
+      { id: "data-retained", question: "Que reste-t-il après la suppression ?", answer: "Les pièces financières (factures, journal des crédits, règlements de remboursement) sont conservées sous forme anonymisée pour les obligations comptables, et les sauvegardes déjà émises expirent par rotation. Le reçu de suppression liste ce qui est conservé, sans votre identité.", keywords: ["conservation", "factures"] },
+    ],
+    sections: [
+      { id: "avant-suppression", title: "Avant de supprimer", paragraphs: ["Exportez vos données, téléchargez vos fichiers importants et vérifiez qu’aucun abonnement actif ni paiement en cours ne bloque. La suppression est définitive : l’espace personnel ne peut pas être restauré ensuite."], steps: ["Exportez le JSON de vos données.", "Téléchargez vos fichiers depuis l’espace Fichiers.", "Vérifiez les blocages affichés dans Vos données.", "Confirmez avec SUPPRIMER et votre e-mail, conservez le reçu."] },
+    ],
+    related: ["confidentialite", "support-et-delais"],
+  },
+  {
+    slug: "capacites-reelles",
+    title: "Ce que Braand peut et ne peut pas faire",
+    category: "start",
+    summary: "Les capacités réelles de l’assistant, ses validations obligatoires et ses limites, sans promesse exagérée.",
+    excerpt: "Actions validées, fonctions selon activation, résultats à vérifier, aucun gain garanti.",
+    keywords: ["capacités", "limites", "validation", "automatique", "publication", "promesse"],
+    questions: [
+      { id: "cap-validation", question: "Braand agit-il tout seul dans mes applications ?", answer: "Non. Une action qui modifie une application connectée, publie, envoie ou dépense demande votre validation explicite sur son contenu exact avant exécution. Un brouillon ou un plan ne prouve jamais qu’une action externe a eu lieu.", keywords: ["validation", "automatique"] },
+      { id: "cap-activation", question: "Pourquoi une fonction visible n’est-elle pas disponible ?", answer: "Certaines fonctions dépendent de votre forfait, de vos connexions et d’activations progressives. L’interface indique leur état réel ; une fonction annoncée comme indisponible ne doit pas être présentée comme utilisable.", keywords: ["indisponible", "forfait"] },
+      { id: "cap-errors", question: "Les réponses sont-elles toujours justes ?", answer: "Non. L’IA peut se tromper : vérifiez faits, calculs, sources et droits avant une utilisation professionnelle ou une diffusion. Braand doit signaler ses incertitudes et ses résultats partiels au lieu de les masquer.", keywords: ["erreur", "vérifier"] },
+      { id: "cap-gains", question: "Braand garantit-il des ventes ou des gains ?", answer: "Non, jamais. Il aide à préparer, analyser et exécuter avec validation, mais aucun résultat commercial, publicitaire ou financier n’est garanti.", keywords: ["garantie", "ventes"] },
+    ],
+    sections: [
+      { id: "regles", title: "Les règles du jeu", paragraphs: ["Discussions, documents, analyses et créations se préparent dans votre espace. Les crédits mesurent le travail consommé et sont visibles dans Facturation. Toute action externe sensible passe par une validation, et son statut annoncé doit correspondre au résultat réellement observé."] },
+    ],
+    related: ["bien-demarrer", "connecteurs-et-autorisations", "credits-et-facturation"],
   },
   {
     slug: "raccourcis-clavier",

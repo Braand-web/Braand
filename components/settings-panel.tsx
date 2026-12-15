@@ -10,6 +10,8 @@ import {LEGAL_LINKS} from '@/lib/legal-links.mjs';
 import {BrowserSecuritySettings} from './browser-security-settings';
 import {MemoryPanel} from './memory-panel';
 import {AppearanceSettings} from '@/components/appearance-settings';
+import {SupportPanel} from './support-panel';
+import {AccountDataPanel} from './account-data-panel';
 
 export type SettingsTab = "general" | "connections" | "skills" | "credits" | "billing" | "team" | "storage" | "permissions" | "help" | "legal";
 
@@ -164,6 +166,7 @@ export function SettingsPanel({tab, onTabChange, user, workspace, capabilities, 
       <div className="settings-card"><dl className="settings-details"><div className="settings-row"><dt>Langue de l’interface</dt><dd>Français</dd></div></dl><button type="button" className="settings-row settings-row-link" onClick={() => onTabChange("help")}><span>Aide et raccourcis</span><ChevronRight size={16} aria-hidden="true"/></button></div>
      </section>
      <AppearanceSettings/>
+     {signedIn && <AccountDataPanel email={user?.email}/>}
     </>}
     {tab === "connections" && (signedIn ? <><GithubConnection/><ConnectorsPanel embedded onChange={onRefresh}/></> : <div className="settings-card settings-guest"><h4>Connectez vos applications</h4><p>Connectez-vous à Braand pour accéder aux intégrations de votre espace.</p>{signIn}</div>)}
     {privateTab && !signedIn && <div className="settings-card settings-guest"><p>Connectez-vous pour accéder à la rubrique {heading.toLocaleLowerCase("fr")} de votre espace.</p>{signIn}</div>}
@@ -186,13 +189,14 @@ export function SettingsPanel({tab, onTabChange, user, workspace, capabilities, 
      <div className="settings-inline-actions"><button type="button" className="settings-button" onClick={() => onTabChange("connections")}>Voir les connecteurs<ChevronRight size={14} aria-hidden="true"/></button><button type="button" className="settings-button" onClick={() => onTabChange("team")}>Équipe et budgets<ChevronRight size={14} aria-hidden="true"/></button></div>
     </>}
     {tab === "help" && <>
+     {signedIn ? <SupportPanel/> : <div className="settings-card settings-guest"><p>Connectez-vous pour ouvrir un ticket support et suivre ses réponses.</p>{signIn}</div>}
      <section className="settings-section" aria-labelledby="settings-shortcuts-title"><h4 id="settings-shortcuts-title">Raccourcis clavier</h4><dl className="settings-card settings-details settings-shortcuts"><div className="settings-row"><dt>Rechercher</dt><dd><kbd>Ctrl</kbd><span className="settings-key-alternative">ou</span><kbd>⌘</kbd><kbd>K</kbd></dd></div><div className="settings-row"><dt>Envoyer un message</dt><dd><kbd>Entrée</kbd></dd></div><div className="settings-row"><dt>Ajouter une ligne</dt><dd><kbd>Maj</kbd><kbd>Entrée</kbd></dd></div><div className="settings-row"><dt>Fermer une fenêtre</dt><dd><kbd>Échap</kbd></dd></div></dl></section>
      <section className="settings-section" aria-labelledby="settings-access-title"><h4 id="settings-access-title">Accès utiles</h4><div className="settings-card"><button type="button" className="settings-row settings-row-link" onClick={onFiles}><span><FolderClosed size={17} aria-hidden="true"/>Mes fichiers</span><ChevronRight size={16} aria-hidden="true"/></button><button type="button" className="settings-row settings-row-link" onClick={() => onTabChange("connections")}><span><Plug size={17} aria-hidden="true"/>Mes connecteurs</span><ChevronRight size={16} aria-hidden="true"/></button><button type="button" className="settings-row settings-row-link" onClick={() => onTabChange("billing")}><span><CreditCard size={17} aria-hidden="true"/>Facturation</span><ChevronRight size={16} aria-hidden="true"/></button></div></section>
     </>}
     {tab === "legal" && <>
      <p className="settings-intro">Documents de Braand et adresse de contact.</p>
      <div className="settings-card">{LEGAL_LINKS.map(link=><a key={link.href} className="settings-row settings-row-link settings-external-link" href={link.href} target="_blank" rel="noopener noreferrer"><span>{link.label}<span className="settings-sr-only"> — nouvel onglet</span></span><ArrowUpRight size={16} aria-hidden="true"/></a>)}</div>
-     <p className="settings-service-note">Versions provisoires : l’identité complète de l’exploitant et les modalités juridiques restent à compléter.</p>
+     <p className="settings-service-note">Versions en cours de finalisation : les champs entre crochets [À COMPLÉTER PAR L’EXPLOITANT] attendent l’identité juridique réelle, sans information inventée.</p>
      <p className="settings-service-note">Contact : <a href="mailto:novacore629@gmail.com">novacore629@gmail.com</a></p>
     </>}
     </>}

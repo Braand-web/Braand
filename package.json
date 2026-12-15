@@ -23,7 +23,9 @@
     "db:generate": "drizzle-kit generate",
     "cloudflare:config": "node scripts/cloudflare-config.mjs",
     "cloudflare:deploy:staging": "wrangler deploy --config .wrangler/deploy/staging.json",
-    "cloudflare:deploy:production": "wrangler deploy --config .wrangler/deploy/production.json"
+    "cloudflare:deploy:production": "wrangler deploy --config .wrangler/deploy/production.json",
+    "evals": "node scripts/run-evals.mjs",
+    "backup:drill": "node scripts/backup-restore-drill.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
