@@ -8,7 +8,8 @@ test('the public help library contains every planned theme and valid related lin
   assert.deepEqual(HELP_ARTICLES.map(article => article.slug), [
     'bien-demarrer', 'discussions-et-fichiers', 'creer-avec-braand',
     'connecteurs-et-autorisations', 'credits-et-facturation',
-    'confidentialite', 'raccourcis-clavier',
+    'confidentialite', 'support-et-delais', 'remboursements', 'vos-donnees',
+    'capacites-reelles', 'raccourcis-clavier',
   ]);
   assert.ok(HELP_FAQS.length >= 20);
   for (const article of HELP_ARTICLES) {

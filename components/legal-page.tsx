@@ -17,7 +17,7 @@ export default function LegalPage({path}:{path:string}){
     <a className={styles.skip} href="#contenu">Aller au contenu</a>
     <header className={styles.legalHeader}><Brand/></header>
     <main id="contenu" className={styles.legalMain} tabIndex={-1}>
-      <div className={styles.intro}><h1>{page.heading}</h1><p>{page.answer}</p><p className={styles.byline}>Dernière mise à jour : <time dateTime={CONTENT_UPDATED}>24 octobre 2026</time></p><p className={styles.legalNotice}>Document provisoire. Les informations de l’exploitant et les modalités juridiques restent à compléter.</p></div>
+      <div className={styles.intro}><h1>{page.heading}</h1><p>{page.answer}</p><p className={styles.byline}>Dernière mise à jour : <time dateTime={CONTENT_UPDATED}>15 décembre 2026</time></p><p className={styles.legalNotice}>Document provisoire. Les informations de l’exploitant et les modalités juridiques restent à compléter.</p></div>
       <article className={styles.article} aria-label={page.label}>
         {page.sections.map(section=><section key={section.id} id={section.id}><h2>{section.title}</h2>{section.paragraphs.map(paragraph=><p key={paragraph}>{paragraph}</p>)}{section.items&&<ul>{section.items.map(item=><li key={item}>{item}</li>)}</ul>}</section>)}
         <section className={styles.related}><h2>Documents associés</h2><ul>{page.related.map(path=>{const related=publicPage(path);return related?<li key={path}><Link prefetch={false} href={path}>{related.title}</Link></li>:null;})}</ul></section>
