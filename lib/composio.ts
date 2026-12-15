@@ -303,7 +303,9 @@ async function syncAction(who:BillingIdentity,id:string,status:string,result?:un
  await (await import('./work')).wakeWorkForResource(who.tenant,id);return saved;
 }
 export async function decideConnectorAction(who:BillingIdentity,id:string,decision:'approve'|'reject'){
- await authorize(who.tenant,who.user.userId,'write');
+ // B-43: approving an external connector action needs the approve role in a
+ // team, same as other proposals; plain write access is not enough.
+ await authorize(who.tenant,who.user.userId,'approve');
  const row=await query('SELECT * FROM connector_actions WHERE id=? AND workspace_id=? AND user_id=? AND organization_id=?',id,who.tenant,who.user.userId,who.organization).first<ActionRow>();
  if(!row)throw new AppError('Approbation introuvable pour cet utilisateur.',404);
  if(row.status!=='pending')return getResource(who.tenant,id);
