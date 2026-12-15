@@ -20,3 +20,16 @@ html[data-design-system="muse"] .session-unavailable>.button{min-height:44px;fle
  html[data-design-system="muse"] :is(.sidebar-nav-item,.sidebar-project,.recent-chat,.account-trigger,.account-menu-item,.workspace-menu-trigger,.workspace-menu-list>button,.icon-button,.sidebar-project-disclosure>summary svg){transition:none}
  html[data-design-system="muse"] :is(.account-menu,.workspace-menu-list,.mode-menu,.view-content,.work-panel){animation:none}
 }
+
+/* Comparaison profonde : mode économe data + accessibilité (correctifs simples). */
+@media (prefers-reduced-data: reduce) {
+  html[data-design-system="muse"] *,html[data-design-system="muse"] *::before,html[data-design-system="muse"] *::after {
+    animation: none !important; transition: none !important; scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  html[data-design-system="muse"] :is(button,a,input,textarea,select,[tabindex]):focus-visible {
+    outline: 2px solid Highlight; outline-offset: 2px; forced-color-adjust: none;
+  }
+  html[data-design-system="muse"] :is(.button,.connector-button) { border: 1px solid ButtonText; }
+}
