@@ -8,7 +8,7 @@ import {ECB_REFERENCE_URL,fxReference} from './fx-fallback.mjs';
 const MODEL_SOURCE='https://openrouter.ai/api/v1/models';
 const FX_SOURCE='https://www.beac.int/';
 const REFRESH_MS=6*60*60*1000,VALID_MS=24*60*60*1000;
-const allowedModels=['anthropic/claude-haiku-5.5','anthropic/claude-sonnet-5.5','anthropic/claude-opus-5.5'] as const;
+const allowedModels=['anthropic/claude-haiku-5.5','anthropic/claude-sonnet-5.5','anthropic/claude-opus-5.5','deepseek/deepseek-v4.1-flash'] as const;
 const policySchema=z.object({enabled:z.literal(true),models:z.array(z.enum(allowedModels)).min(1).max(3).refine(models=>new Set(models).size===models.length),basis:z.literal('inference_credits'),maxInputTokens:z.number().int().min(1024).max(90000)}).strict();
 type Policy=z.infer<typeof policySchema>;
 const quoteSchema=z.object({checkedAt:z.number().int(),expiresAt:z.number().int(),modelSource:z.literal(MODEL_SOURCE),fxSource:z.enum([FX_SOURCE,ECB_REFERENCE_URL]),fxValueDate:z.string(),fxSell:z.number().finite().positive(),fundingBasis:z.literal('separate_company_expense'),rates:z.record(modelRateSchema)}).strict();

@@ -3,6 +3,7 @@
 import {useId,useState} from 'react';
 import {ArrowUpRight,Megaphone,ShieldCheck,SlidersVertical} from 'lucide-react';
 import styles from './billing-offers.module.css';
+import {creditResultsLabel} from '@/lib/credit-results.mjs';
 
 export type BillingPlan = {
  name:string;periodPrice:number;annualPrice:number|null;credits:number;members:number;
@@ -97,6 +98,6 @@ export default function BillingOffers({plans,free,paymentsEnabled,priceLabel,ann
    <article><span><SlidersVertical size={20} aria-hidden="true"/></span><div><h3>Un solde commun</h3><p>Conversation, créations, outils et missions utilisent les mêmes crédits. Les petits appels consomment des fractions de crédit.</p></div></article>
    <article><span><ShieldCheck size={20} aria-hidden="true"/></span><div><h3>Un plafond avant d’agir</h3><p>Braand présente le plafond à approuver avant une génération ou une mission. Elle s’arrête au budget autorisé.</p></div></article>
    <article><span><Megaphone size={20} aria-hidden="true"/></span><div><h3>Publicité séparée</h3><p>Les dépenses publicitaires sont réglées directement à Meta, Google ou à la plateforme concernée.</p></div></article>
-  </div><p className={styles.resultsNote}>Les exemples de résultats seront publiés après mesure des parcours.</p></section>
+  </div><p className={styles.resultsNote}>{plan.name} : {number(plan.credits)} crédits. {creditResultsLabel(plan.credits)}</p></section>
  </div>;
 }

@@ -9,7 +9,7 @@
 import {modelRateSchema} from './model-protocol';
 
 export const ADAPTIVE_BRAIN_DEFAULT=true;
-const LEVELS={haiku:'anthropic/claude-haiku-5.5',sonnet:'anthropic/claude-sonnet-5.5',opus:'anthropic/claude-opus-5.5',fable52:'anthropic/claude-fable-5.2'} as const;
+const LEVELS={haiku:'anthropic/claude-haiku-5.5',sonnet:'anthropic/claude-sonnet-5.5',opus:'anthropic/claude-opus-5.5',fable52:'anthropic/claude-fable-5.2',rapide:'deepseek/deepseek-v4.1-flash',puissant:'anthropic/claude-opus-5.5'} as const;
 const cache=new Map<string,string>();
 
 export function withRoutingDefaults<T extends object>(env:T):T{
