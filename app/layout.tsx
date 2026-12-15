@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   title: "Braand — Vos idées, vos prochains clients",
   description: "Votre assistant de création, de pages et de croissance. Un espace pour passer de l’idée à l’action.",
   robots: {index:false,follow:false},
+  manifest: "/manifest.webmanifest",
+  themeColor: "#1b5bff",
+  appleWebApp: {capable:true,title:"Braand",statusBarStyle:"default"},
   icons: {
     icon: "/favicon.svg?v=relais-1",
     shortcut: "/favicon.svg?v=relais-1",

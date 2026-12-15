@@ -108,9 +108,9 @@ type NavConfigItem={id:NavView;label:string;icon:LucideIcon};
 // every other view stays one section switch away (and reachable by URL).
 const SIDEBAR_VARIANT:"a"|"b"|"c"="c";
 const SIDEBAR_NAVIGATION:Record<"a"|"b"|"c",{groups:NavConfigItem[][];bottom:NavConfigItem[]}>= {
- a:{groups:[[{id:"chat",label:"Chat",icon:MessageSquare},{id:"missions",label:"Missions",icon:Clock3}],[{id:"creations",label:"Créations",icon:ImageIcon},{id:"pages",label:"Pages",icon:Globe}],[{id:"campaigns",label:"Campagnes",icon:Megaphone},{id:"analytics",label:"Tableau de bord",icon:ChartNoAxesCombined}]],bottom:[]},
- b:{groups:[[{id:"chat",label:"Chat",icon:MessageSquare},{id:"library",label:"Bibliothèque",icon:Folder},{id:"missions",label:"Missions",icon:CheckCircle2},{id:"automations",label:"Automatisations",icon:Repeat2}]],bottom:[]},
- c:{groups:[[{id:"chat",label:"Chat",icon:MessageSquare},{id:"library",label:"Bibliothèque",icon:Folder},{id:"activity",label:"Activité",icon:ActivityIcon}]],bottom:[]}
+ a:{groups:[[{id:"chat",label:"Discussion",icon:MessageSquare},{id:"missions",label:"Missions",icon:Clock3}],[{id:"creations",label:"Créations",icon:ImageIcon},{id:"pages",label:"Pages",icon:Globe}],[{id:"campaigns",label:"Campagnes",icon:Megaphone},{id:"analytics",label:"Tableau de bord",icon:ChartNoAxesCombined}]],bottom:[]},
+ b:{groups:[[{id:"chat",label:"Discussion",icon:MessageSquare},{id:"library",label:"Bibliothèque",icon:Folder},{id:"missions",label:"Missions",icon:CheckCircle2},{id:"automations",label:"Automatisations",icon:Repeat2}]],bottom:[]},
+ c:{groups:[[{id:"chat",label:"Discussion",icon:MessageSquare},{id:"library",label:"Bibliothèque",icon:Folder},{id:"activity",label:"Activité",icon:ActivityIcon}]],bottom:[]}
 };
 const LIBRARY_SECTIONS=[{id:"library",label:"Tous"},{id:"creations",label:"Médias"},{id:"files",label:"Fichiers"},{id:"pages",label:"Applications"},{id:"publications",label:"Publications"}] as const;
 const ACTIVITY_SECTIONS=[{id:"work",label:"Missions"},{id:"routines",label:"Automatisations"},{id:"campaigns",label:"Campagnes"},{id:"analytics",label:"Performances"}] as const;
