@@ -31,16 +31,25 @@ export async function submitFal(model:string,input:Record<string,unknown>){
  const response=await fetch("https://queue.fal.run/"+model,{method:"POST",headers:{Authorization:"Key "+key,"Content-Type":"application/json"},body:JSON.stringify(input),signal:AbortSignal.timeout(25000)});
  const data:unknown=await response.json();if(!response.ok)throw new AppError("Le service de création n’a pas accepté la génération.",502,response.status>=500?'uncertain_result':'fal_rejected');const submitted=z.object({request_id:z.string().min(1)}).safeParse(data);if(!submitted.success)throw new AppError("Réponse média incertaine.",502,"uncertain_result");return submitted.data.request_id;
 }
+// B-06: fal queue states that will never deliver. Callers must settle them
+// terminally (refund the reservation) instead of polling forever.
+export const FAL_TERMINAL_FAILURES=new Set(["FAILED","CANCELLED","CANCELED","ERROR"]);
+export const isFalTerminalFailure=(status:string)=>FAL_TERMINAL_FAILURES.has(status);
+// A submitted generation still unresolved after this age is treated as lost:
+// the reservation is refunded rather than blocking the wallet indefinitely.
+export const FAL_MAX_POLL_AGE_MS=24*3600000;
 export async function falResult(model:string,id:string){
  const key=config().FAL_KEY;if(!key)throw new AppError("Génération média non configurée.",503);
  const root=model.split("/").slice(0,2).join("/");
  const endpoint="https://queue.fal.run/"+root+"/requests/"+encodeURIComponent(id);
  const headers={Authorization:"Key "+key};
  const response=await fetch(endpoint+"/status",{headers,signal:AbortSignal.timeout(15000)});
- if(!response.ok)throw new AppError("Le fournisseur média ne répond pas.",502);
+ // 404/410: fal no longer knows this request; it will never complete.
+ if(response.status===404||response.status===410)throw new AppError("La génération est introuvable chez le fournisseur.",502,"fal_request_unknown");
+ if(!response.ok)throw new AppError("Le fournisseur média ne répond pas.",502,"fal_unavailable");
  const state=z.object({status:z.string()}).parse(await response.json());if(state.status!=="COMPLETED")return {status:state.status};
  const result=await fetch(endpoint,{headers,signal:AbortSignal.timeout(20000)});
- if(!result.ok)throw new AppError("Le résultat média est indisponible.",502);
+ if(!result.ok)throw new AppError("Le résultat média est indisponible.",502,"fal_unavailable");
  const output:unknown=await result.json();return {status:"COMPLETED",output};
 }
 

@@ -77,10 +77,26 @@ export async function allocateDue(org:string,now=Date.now()){
   await s('INSERT OR IGNORE INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)',id,org,'subscription',sub.order_id,p.units,p.units,p.start,p.end,now).run();
  }}
 }
+// B-35: a hold is an invisible ceiling, not a lot allocation, so expiry must
+// not destroy the money an active hold may still settle against. The amount
+// covered by unsettled holds (their unallocated remainder) is protected:
+// only the expired balance above that cover expires, earliest lots first
+// (the same order settleHold draws in). Once the hold settles, settleHold
+// re-runs expiry and the released remainder expires then. Idempotent: a
+// second run computes an amount of zero for every lot.
+const EXPIRE_CTE=`WITH protected AS (
+  SELECT COALESCE(SUM(MAX(0,h.units-COALESCE((SELECT SUM(CASE WHEN a.state='reserved' THEN a.units ELSE a.charged END) FROM credit_allocations a WHERE a.hold_id=h.id),0))),0) units
+  FROM credit_holds h WHERE h.organization_id=? AND h.status IN ('reserved','needs_reconciliation')),
+ expired AS (
+  SELECT id,organization_id,balance-reserved AS free,
+   SUM(balance-reserved) OVER (ORDER BY expires_at,created_at,id) AS cumulative
+  FROM credit_lots WHERE organization_id=? AND expires_at<=? AND balance>reserved),
+ amounts AS (
+  SELECT id,organization_id,MIN(free,MAX(0,cumulative-(SELECT units FROM protected))) AS amount FROM expired)`;
 export async function expireLots(org:string,now=Date.now()){
  await db().batch([
- s("INSERT INTO credit_ledger SELECT ?||':'||id,organization_id,id,'expire',balance-reserved,id,? FROM credit_lots WHERE organization_id=? AND expires_at<=? AND balance>reserved",uid(),now,org,now),
- s('UPDATE credit_lots SET balance=reserved WHERE organization_id=? AND expires_at<=? AND balance>reserved',org,now)
+ s(`${EXPIRE_CTE} INSERT INTO credit_ledger SELECT ?||':'||id,organization_id,id,'expire',amount,id,? FROM amounts WHERE amount>0`,org,org,now,uid(),now),
+ s(`${EXPIRE_CTE} UPDATE credit_lots SET balance=balance-(SELECT amount FROM amounts WHERE amounts.id=credit_lots.id) WHERE id IN (SELECT id FROM amounts WHERE amount>0)`,org,org,now)
  ]);
 }
 export async function claimFree(who:BillingIdentity){
@@ -139,17 +155,23 @@ export async function settleHold(id:string,units:number){
  const hold=await s('SELECT * FROM credit_holds WHERE id=?',id).first<CreditHoldRow>();if(!hold||hold.status==='settled')return;
  if(!Number.isSafeInteger(units)||units<0)throw new AppError('Consommation invalide.');
  const charged=Math.min(units,hold.units),rows=await s('SELECT * FROM credit_allocations WHERE hold_id=? ORDER BY created_at,id',id).all<CreditAllocationRow>();
- if(rows.results.some(row=>row.state==='reserved')){
-  let left=charged;const statements=rows.results.map(row=>{const n=Math.min(row.units,left);left-=n;return s("UPDATE credit_allocations SET charged=?,state='settled' WHERE id=? AND state='reserved'",n,row.id);});
-  statements.push(s("UPDATE credit_holds SET status='settled',actual=? WHERE id=? AND status!='settled'",charged,id));await db().batch(statements);
- }else{
-  const now=Date.now(),lots=await s('SELECT id FROM credit_lots WHERE organization_id=? AND frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND balance>reserved ORDER BY expires_at IS NULL,expires_at,created_at,id',hold.organization_id,now,now).all<{id:string}>();
-  const statements=[];for(const lot of lots.results){const allocation=uid(),remaining='MAX(0,? - COALESCE((SELECT SUM(charged) FROM credit_allocations WHERE hold_id=? AND state=\'settled\'),0))';
-   statements.push(s(`INSERT INTO credit_allocations(id,hold_id,lot_id,units,created_at) SELECT ?,?,id,MIN(balance-reserved,${remaining}),? FROM credit_lots WHERE id=? AND frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND balance>reserved AND ${remaining}>0 AND EXISTS(SELECT 1 FROM credit_holds WHERE id=? AND status!='settled')`,allocation,id,charged,id,now,lot.id,now,now,charged,id,id));
-   statements.push(s("UPDATE credit_allocations SET charged=units,state='settled' WHERE id=? AND state='reserved'",allocation));
-  }
-  statements.push(s("UPDATE credit_holds SET status=CASE WHEN COALESCE((SELECT SUM(charged) FROM credit_allocations WHERE hold_id=? AND state='settled'),0)>=? THEN 'settled' ELSE 'needs_reconciliation' END,actual=? WHERE id=? AND status!='settled'",id,charged,charged,id));await db().batch(statements);
+ const statements:D1PreparedStatement[]=[];
+ // Existing reserved allocations settle first, each exactly once (the state
+ // guard makes a concurrent or repeated settle a no-op for that row).
+ let left=charged;for(const row of rows.results){if(row.state!=='reserved')continue;const n=Math.min(row.units,left);left-=n;statements.push(s("UPDATE credit_allocations SET charged=?,state='settled' WHERE id=? AND state='reserved'",n,row.id));}
+ // Any remainder is drawn from lots that were valid when the hold was taken
+ // (B-35: a lot expiring during the work still pays for it; expireLots kept
+ // the covered amount) or that are valid now (repair lots granted after an
+ // underfunded hold). The allocation timestamp is the moment the lot was
+ // valid, so the allocation trigger accepts an since-expired lot. The
+ // remaining expression is recomputed inside the batch, so a concurrent
+ // settle that already charged cannot be charged twice.
+ const now=Date.now(),lots=left>0?await s('SELECT id,expires_at FROM credit_lots WHERE organization_id=? AND frozen=0 AND balance>reserved AND ((starts_at<=? AND (expires_at IS NULL OR expires_at>?)) OR (starts_at<=? AND (expires_at IS NULL OR expires_at>?))) ORDER BY expires_at IS NULL,expires_at,created_at,id',hold.organization_id,now,now,hold.created_at,hold.created_at).all<{id:string;expires_at:number|null}>():{results:[]};
+ for(const lot of lots.results){const allocation=uid(),at=lot.expires_at!==null&&lot.expires_at<=now?hold.created_at:now,remaining='MAX(0,? - COALESCE((SELECT SUM(charged) FROM credit_allocations WHERE hold_id=? AND state=\'settled\'),0))';
+  statements.push(s(`INSERT INTO credit_allocations(id,hold_id,lot_id,units,created_at) SELECT ?,?,id,MIN(balance-reserved,${remaining}),? FROM credit_lots WHERE id=? AND frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND balance>reserved AND ${remaining}>0 AND EXISTS(SELECT 1 FROM credit_holds WHERE id=? AND status!='settled')`,allocation,id,charged,id,at,lot.id,at,at,charged,id,id));
+  statements.push(s("UPDATE credit_allocations SET charged=units,state='settled' WHERE id=? AND state='reserved'",allocation));
  }
+ statements.push(s("UPDATE credit_holds SET status=CASE WHEN COALESCE((SELECT SUM(charged) FROM credit_allocations WHERE hold_id=? AND state='settled'),0)>=? THEN 'settled' ELSE 'needs_reconciliation' END,actual=? WHERE id=? AND status!='settled'",id,charged,charged,id));await db().batch(statements);
  await expireLots(hold.organization_id);
 }
 export async function makeQuote(who:BillingIdentity,input:QuoteInput){
