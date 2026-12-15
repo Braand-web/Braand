@@ -141,7 +141,7 @@ test('community skills are pinned, hash-verified, searchable and summarised inst
  const verified=spawnSync(process.execPath,['scripts/import-community-skills.mjs','--verify'],{encoding:'utf8'});assert.equal(verified.status,0,verified.stderr);assert.match(verified.stdout,/Verified 122 community skills/);
  const community=reviewedSkillMetadata().filter(skill=>['motion-design','gsap-timeline','systematic-debugging','brainstorming','grill-me','hyperframes','image-to-ui','design-mobile-apps','ai-video-generation','find-skills'].includes(skill.id));
  assert.equal(community.length,10);
- const discovery=skillDiscoveryContext();assert.match(discovery,/Méthodes communautaires vérifiées \(122/);assert.ok(!discovery.includes('gsap-timeline ['));assert.match(discovery,/Bibliothèque Delio importée \(202/);assert.ok(!discovery.includes('delio-tdd ['));assert.ok(discovery.length<24000);
+ const discovery=skillDiscoveryContext();assert.match(discovery,/Méthodes communautaires importées, non revues une à une \(122/);assert.ok(!discovery.includes('gsap-timeline ['));assert.match(discovery,/Bibliothèque Delio importée \(202/);assert.ok(!discovery.includes('delio-tdd ['));assert.ok(discovery.length<24000);
  const found=searchSkills({query:'GSAP timeline easing'});assert.ok(found.skills.some(skill=>skill.id.startsWith('gsap')));
  const motion=searchSkills({query:'motion design animation principles'});assert.ok(motion.skills.some(skill=>/motion/.test(skill.id)));
  const session=createSkillSession(),read=await readSkill({id:'systematic-debugging'},session);assert.match(read.content,/debug/i);assert.equal(read.provenance.origin,'https://github.com/obra/superpowers');assert.equal(read.provenance.license,'MIT');
