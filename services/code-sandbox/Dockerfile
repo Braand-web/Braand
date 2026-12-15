@@ -26,7 +26,7 @@ RUN mkdir -p /opt/braand/services/code-sandbox/agent /opt/braand/lib \
  && npm install --no-audit --no-fund --silent @anthropic-ai/claude-agent-sdk@0.3.346 \
  && npm cache clean --force
 COPY services/code-sandbox/agent/runner.mjs services/code-sandbox/agent/runner-options.mjs /opt/braand/services/code-sandbox/agent/
-COPY lib/code-agent-guardrails.mjs /opt/braand/lib/code-agent-guardrails.mjs
+COPY lib/code-agent-guardrails.mjs lib/sandbox-policy.mjs /opt/braand/lib/
 ENV CODE_AGENT_ENTRYPOINT="node /opt/braand/services/code-sandbox/agent/runner.mjs"
 # Python for data work, automation and files (Excel, Word, PowerPoint, PDF,
 # charts). A virtual environment first in PATH: `python`, `python3` and `pip`
@@ -43,6 +43,12 @@ COPY --from=sandbox-tools /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shi
 COPY services/code-sandbox/motion/render-motion.mjs /opt/braand/render-motion.mjs
 RUN printf '#!/bin/sh\nexec node /opt/braand/render-motion.mjs "$@"\n' > /usr/local/bin/render-motion && chmod +x /usr/local/bin/render-motion
 # The container holds no Braand secrets; each sandbox is a separate instance.
-RUN mkdir -p /workspace
+# Non-root (B-07/B-08): user code, installs and the code-mode runner all run
+# as `braand`. /workspace and the Python venv stay writable for pip installs.
+RUN useradd --uid 10001 --create-home --home-dir /workspace braand \
+ && mkdir -p /workspace \
+ && chown -R braand:braand /workspace /opt/braand /opt/python
+ENV HOME=/workspace
+USER braand
 WORKDIR /workspace
 CMD ["sleep", "infinity"]

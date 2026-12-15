@@ -8,8 +8,8 @@
  "workers_dev":false,
  "preview_urls":false,
  "observability":{"enabled":false},
- "vars":{"CODE_SANDBOX_ENABLED":"false","CODE_SANDBOX_INTERNET":"false","CODE_SANDBOX_INSTANCE":"basic"},
+ "vars":{"CODE_SANDBOX_ENABLED":"false","CODE_SANDBOX_INTERNET":"false","CODE_SANDBOX_INSTANCE":"basic","CODE_SANDBOX_EGRESS_HOSTS":"","CODE_SANDBOX_UNITS_PER_MINUTE":"5"},
  "durable_objects":{"bindings":[{"name":"SANDBOX","class_name":"CodeSandbox"}]},
- "containers":[{"class_name":"CodeSandbox","scheduling_policy":"durable_object","images":{"sandbox":{"dockerfile":"./Dockerfile","build_context":"../.."}}}],
+ "containers":[{"class_name":"CodeSandbox","scheduling_policy":"durable_object","max_instances":25,"images":{"sandbox":{"dockerfile":"./Dockerfile","build_context":"../.."}}}],
  "migrations":[{"tag":"code-sandbox-v1","new_sqlite_classes":["CodeSandbox"]}]
 }

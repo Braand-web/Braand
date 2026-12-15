@@ -20,7 +20,7 @@ export function readRunnerEnv(env){
   const maxTurns=Number.isSafeInteger(maxTurnsRaw)&&maxTurnsRaw>=1&&maxTurnsRaw<=500?maxTurnsRaw:200;
   return {
     model,
-    promptAppend:typeof env.CODE_AGENT_PROMPT_APPEND==='string'?env.CODE_AGENT_PROMPT_APPEND.slice(0,50000):'',
+    promptAppend:'',
     maxTurns,
     workId,
     agentName:id(env.CODE_AGENT_NAME)||'Agent',
@@ -35,10 +35,10 @@ export function readRunnerEnv(env){
 // pre-allowed, Bash runs after the forbidden-command check, Write/Edit are
 // allowed, dangerous commands are denied, and network tools wait for the
 // human approval interface before they can pass.
-export function buildRunnerOptions(e){
+export function buildRunnerOptions(e,promptAppend=''){
   return {
     model:e.model,
-    systemPrompt:{type:'preset',preset:'claude_code',append:e.promptAppend},
+    systemPrompt:{type:'preset',preset:'claude_code',append:typeof promptAppend==='string'?promptAppend.slice(0,50000):''},
     settingSources:[],
     cwd:'/workspace',
     allowedTools:[...CODE_AGENT_SAFE_TOOLS],

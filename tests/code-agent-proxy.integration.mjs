@@ -90,10 +90,10 @@ await check('budget exhaustion and an unresolved concurrent cost are refused',as
   assert.equal(blocked.status,409);
 });
 await check('the runner options use the claude_code preset with the 3B prompt and guardrail-decided approvals',async()=>{
-  const env=runnerOptions.readRunnerEnv({ANTHROPIC_MODEL:'claude-sonnet-5-5',ANTHROPIC_BASE_URL:'https://braand.test/api/code/anthropic',CODE_AGENT_WORK_ID:'w1',CODE_AGENT_PROMPT_APPEND:'Mission.',CODE_AGENT_MAX_TURNS:'37'});
+  const env=runnerOptions.readRunnerEnv({ANTHROPIC_MODEL:'claude-sonnet-5-5',ANTHROPIC_BASE_URL:'https://braand.test/api/code/anthropic',CODE_AGENT_WORK_ID:'w1',CODE_AGENT_MAX_TURNS:'37'});
   assert.equal(env.model,'claude-sonnet-5-5');assert.equal(env.maxTurns,37);
   assert.throws(()=>runnerOptions.readRunnerEnv({ANTHROPIC_MODEL:'gpt-x',ANTHROPIC_BASE_URL:'https://x',CODE_AGENT_WORK_ID:'w'}));
-  const options=runnerOptions.buildRunnerOptions(env);
+  const options=runnerOptions.buildRunnerOptions(env,'Mission.');
   assert.equal(options.systemPrompt.preset,'claude_code');assert.equal(options.systemPrompt.append,'Mission.');
   assert.deepEqual(options.settingSources,[]);
   assert.deepEqual(options.allowedTools,['Read','Glob','Grep','TaskCreate','TaskGet','TaskUpdate','TaskList','ToolSearch']);
@@ -109,5 +109,17 @@ await check('the runner options use the claude_code preset with the 3B prompt an
   const network=await options.canUseTool('WebFetch',{url:'https://example.com'});
   assert.equal(network.behavior,'deny');
   assert.ok(!/phase suivante/.test(network.message));
+});
+await check('a huge real input is refused by the ceiling before any upstream call (B-08)',async()=>{
+  const {containerEnv}=await startTask({workId:'work-big-input',credits:1});
+  let upstreamCalls=0;
+  globalThis.fetch=async()=>{upstreamCalls++;return sse([['message_stop',{type:'message_stop'}]]);};
+  const huge='contexte '.repeat(20000);
+  const response=await call(containerEnv,{max_tokens:1000,messages:[{role:'user',content:huge}]});
+  assert.equal(response.status,402);
+  assert.equal(upstreamCalls,0);
+  const serverTool=await call(containerEnv,{tools:[{type:'web_search_20250305',name:'web_search'}]});
+  assert.equal(serverTool.status,400);
+  assert.equal(upstreamCalls,0);
 });
 console.log('CHECKS '+checks.length);

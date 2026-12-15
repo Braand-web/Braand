@@ -2,6 +2,7 @@
 // so it can be tested without a container. The Durable Object implements
 // SandboxBackend; this module only authenticates, validates and bounds calls.
 import {z} from 'zod';
+import {commandEgressViolation,parseEgressHosts} from '../../lib/sandbox-policy.mjs';
 
 export const WORKSPACE='/workspace';
 export const SANDBOX_LIMITS=Object.freeze({
@@ -29,7 +30,7 @@ export interface SandboxBackend{
  readBinary(path:string):Promise<ReadableStream<Uint8Array>|null>;
  writeBinary(path:string,body:ReadableStream<Uint8Array>):Promise<void>;
 }
-export interface SandboxPolicyEnv{CODE_SANDBOX_ENABLED?:string;CODE_SANDBOX_CALL_TOKEN?:string}
+export interface SandboxPolicyEnv{CODE_SANDBOX_ENABLED?:string;CODE_SANDBOX_CALL_TOKEN?:string;CODE_SANDBOX_EGRESS_HOSTS?:string}
 
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const SANDBOX_NAME=/^[a-f0-9]{40}$/;
@@ -102,6 +103,11 @@ export async function handleSandboxRequest(request:Request,env:SandboxPolicyEnv,
  const backend=backendFor(name),input=parsed.data as Record<string,unknown>;
  try{
   if(operation==='exec'){
+   // Egress allowlist (B-07): explicit non-allowlisted destinations are
+   // refused before anything runs. Defence in depth only — the container
+   // network switch and a future egress proxy remain the real boundary.
+   const egress=commandEgressViolation(input.command as string,parseEgressHosts(env.CODE_SANDBOX_EGRESS_HOSTS));
+   if(egress)return json({code:'sandbox_egress_denied',host:egress.host,message:egress.reason},403);
    const timeout=input.timeoutSeconds as number,started=Date.now();
    // coreutils timeout bounds the whole process tree; 124 means it expired.
    const result=await backend.exec(['timeout','-k','5',String(timeout),'sh','-lc',input.command as string],timeout+10);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // In-container runner for the Braand code mode. Reads one JSON task on stdin
-// ({prompt}), runs the pinned Claude Agent SDK against the platform proxy
+// ({prompt,promptAppend}), runs the pinned Claude Agent SDK against the platform proxy
 // (ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN) and writes JSON lines on stdout:
 // init, assistant text, tool use, final result. No provider key exists here,
 // and a missing guardrails module makes the process fail before any model call.
@@ -20,7 +20,7 @@ try{task=JSON.parse(await readStdin());}catch{fail('task_invalid','Tâche illisi
 if(typeof task?.prompt!=='string'||!task.prompt.trim()||task.prompt.length>200000){fail('task_invalid','Prompt de tâche manquant ou trop long.');process.exit(process.exitCode||1);}
 
 try{
-  for await(const message of query({prompt:task.prompt,options:buildRunnerOptions(env)})){
+  for await(const message of query({prompt:task.prompt,options:buildRunnerOptions(env,task.promptAppend)})){
     if(message.type==='system'&&message.subtype==='init')send({type:'init',session_id:typeof message.session_id==='string'?message.session_id:null,model:typeof message.model==='string'?message.model:null,tools:Array.isArray(message.tools)?message.tools.slice(0,100):[]});
     else if(message.type==='assistant'){
       for(const block of (message.message?.content||[])){

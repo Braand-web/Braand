@@ -24,6 +24,7 @@ interface SandboxEnv{
  // Package installs need outbound access; keep it closed unless explicitly enabled.
  CODE_SANDBOX_INTERNET?:string;
  CODE_SANDBOX_INSTANCE?:string;
+ CODE_SANDBOX_EGRESS_HOSTS?:string;
  // Signs live preview links (shared with the main Worker).
  CODE_PREVIEW_SECRET?:string;
 }
@@ -66,6 +67,8 @@ export class CodeSandbox extends DurableObject<SandboxEnv> implements SandboxBac
  private async running(){
   const container=this.container();
   if(!container.running){
+   // No envVars are ever passed (B-07): no platform secret enters the
+   // container. Internet stays off unless explicitly enabled by operator.
    container.start({image:container.images.sandbox,instance:this.env.CODE_SANDBOX_INSTANCE||'basic',enableInternet:this.env.CODE_SANDBOX_INTERNET==='true',labels:{service:'braand-code-sandbox'}});
    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
   }

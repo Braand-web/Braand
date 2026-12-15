@@ -4,10 +4,14 @@
 // conversation of a workspace gets its own container, and every run is bounded.
 import {z} from 'zod';
 import {AppError} from './core.mjs';
+import {sandboxActualUnits,sandboxCeilingUnits,sandboxPlanQuota,sandboxUnitsPerMinute} from './sandbox-policy.mjs';
 
-type SandboxConfig={CODE_SANDBOX?:Fetcher;CODE_SANDBOX_ENABLED?:string;CODE_SANDBOX_CALL_TOKEN?:string};
+type SandboxConfig={CODE_SANDBOX?:Fetcher;CODE_SANDBOX_ENABLED?:string;CODE_SANDBOX_CALL_TOKEN?:string;CODE_SANDBOX_UNITS_PER_MINUTE?:string;CODE_SANDBOX_METERING?:string};
+// Compute metering hook (B-07): claim reserves the ceiling atomically on the
+// run's credit hold, confirm settles the actual minutes, reject frees it.
+export type SandboxMeter={claim(info:{tool:string;ceilingUnits:number;timeoutSeconds:number}):Promise<{confirm(actualUnits:number):Promise<void>;reject():Promise<void>}>};
 export const CODE_SANDBOX_RUN_LIMITS=Object.freeze({calls:60,commandSeconds:900});
-export type CodeSandboxSession={calls:number;commandSeconds:number;sandboxName:string};
+export type CodeSandboxSession={calls:number;commandSeconds:number;sandboxName:string;limits:{calls:number;commandSeconds:number};meter?:SandboxMeter};
 
 export function codeSandboxReady(env:Record<string,unknown>){
  const c=env as SandboxConfig;
@@ -15,10 +19,11 @@ export function codeSandboxReady(env:Record<string,unknown>){
 }
 // One container per workspace conversation, named by an opaque hash so the
 // sandbox Worker never learns workspace or conversation identifiers.
-export async function codeSandboxSession(tenant:string,conversationId:string):Promise<CodeSandboxSession>{
+export async function codeSandboxSession(tenant:string,conversationId:string,plan?:string):Promise<CodeSandboxSession>{
+ const quota=sandboxPlanQuota(plan);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('braand-code-sandbox:v1:'+tenant+':'+conversationId));
  const sandboxName=Array.from(new Uint8Array(digest).slice(0,20),byte=>byte.toString(16).padStart(2,'0')).join('');
- return {calls:0,commandSeconds:0,sandboxName};
+ return {calls:0,commandSeconds:0,sandboxName,limits:{calls:quota.callsPerRun,commandSeconds:quota.commandSecondsPerRun}};
 }
 
 const path=z.string().min(1).max(512);
@@ -51,7 +56,7 @@ export const codeSandboxToolNames=new Set<string>(Object.keys(inputs));
 const operation:Record<CodeSandboxTool,string>={code_run:'exec',code_write_file:'write',code_read_file:'read',code_list_files:'list',code_reset:'reset',render_motion:'exec',code_import_file:'upload',code_export_file:'download',import_github_repo:'exec',start_preview:'exec'};
 const str={type:'string'};
 export const codeSandboxTools=[
- {name:'code_run',description:'Run a shell command (sh -lc) in this conversation’s isolated Linux sandbox, cwd /workspace. Node 24, npm/pnpm, Python 3 (python/python3, pip; pandas, numpy, openpyxl, xlsxwriter, matplotlib, requests, python-docx, python-pptx, pillow, reportlab, beautifulsoup4, lxml, pypdf, pyyaml preinstalled; pip install works for more), git, build tools, sqlite3, jq and ripgrep are installed. Returns exit code, stdout, stderr (long output is clipped in the middle) and timedOut. Use it to install, build, run and test code. Internet access depends on the server configuration: if a download fails, say so instead of guessing. Never print or request secrets.',input_schema:{type:'object',properties:{command:str,timeoutSeconds:{type:'integer',minimum:1,maximum:300}},required:['command'],additionalProperties:false}},
+ {name:'code_run',description:'Run a shell command (sh -lc) in this conversation’s isolated Linux sandbox, cwd /workspace. Node 24, npm/pnpm, Python 3 (python/python3, pip; pandas, numpy, openpyxl, xlsxwriter, matplotlib, requests, python-docx, python-pptx, pillow, reportlab, beautifulsoup4, lxml, pypdf, pyyaml preinstalled; pip install works for more), git, build tools, sqlite3, jq and ripgrep are installed. Returns exit code, stdout, stderr (long output is clipped in the middle) and timedOut. Use it to install, build, run and test code. Network egress is allowlisted (package registries and GitHub only): a command naming another host is refused; if a download fails, say so instead of guessing. Never print or request secrets.',input_schema:{type:'object',properties:{command:str,timeoutSeconds:{type:'integer',minimum:1,maximum:300}},required:['command'],additionalProperties:false}},
  {name:'code_write_file',description:'Create or replace one UTF-8 text file under /workspace (parent folders are created). Write complete file contents; there is no partial patch. Max 512 KiB.',input_schema:{type:'object',properties:{path:str,content:str},required:['path','content'],additionalProperties:false}},
  {name:'code_read_file',description:'Read a UTF-8 text file under /workspace, 60000 characters at a time; follow nextOffset to continue.',input_schema:{type:'object',properties:{path:str,offset:{type:'integer',minimum:0}},required:['path'],additionalProperties:false}},
  {name:'code_list_files',description:'List the immediate entries of a directory under /workspace (default /workspace). Use code_run with find or rg for recursive searches.',input_schema:{type:'object',properties:{path:str},additionalProperties:false}},
@@ -69,11 +74,11 @@ export async function runCodeSandboxTool(env:Record<string,unknown>,session:Code
  const tool=name as CodeSandboxTool,parsed=inputs[tool].parse(input);
  if(tool==='import_github_repo')return importGithubRepo(env,session,parsed as {repo:string;ref?:string;install?:boolean},signal,storage);
  if(tool==='start_preview')return startPreview(env,session,parsed as {dir:string;command?:string;port?:number},signal,storage);
- if(session.calls>=CODE_SANDBOX_RUN_LIMITS.calls)throw new AppError('La limite d’opérations du bac à sable pour cette réponse est atteinte. Rends le résultat obtenu et ses limites.',409,'sandbox_run_limit');
+ if(session.calls>=(session.limits?.calls??CODE_SANDBOX_RUN_LIMITS.calls))throw new AppError('La limite d’opérations du bac à sable pour cette réponse est atteinte. Rends le résultat obtenu et ses limites.',409,'sandbox_run_limit');
  const motion=tool==='render_motion'?parsed as {input:string;output:string;width:number;height:number;fps:number;durationSeconds:number;audio?:string;poster?:string;quality:'high'|'draft'}:undefined;
  // Rendering speed is bounded by one screenshot per frame; budget generously but finitely.
  const timeout=tool==='code_run'?(parsed as {timeoutSeconds?:number}).timeoutSeconds??60:motion?Math.min(300,Math.max(60,Math.ceil(motion.durationSeconds*motion.fps*(motion.quality==='draft'?0.25:0.45))+30)):0;
- if(session.commandSeconds+timeout>CODE_SANDBOX_RUN_LIMITS.commandSeconds)throw new AppError('Le temps d’exécution du bac à sable pour cette réponse est épuisé. Rends le résultat obtenu et ses limites.',409,'sandbox_time_limit');
+ if(session.commandSeconds+timeout>(session.limits?.commandSeconds??CODE_SANDBOX_RUN_LIMITS.commandSeconds))throw new AppError('Le temps d’exécution du bac à sable pour cette réponse est épuisé. Rends le résultat obtenu et ses limites.',409,'sandbox_time_limit');
  session.calls++;
  const c=env as SandboxConfig,headers={authorization:'Bearer '+c.CODE_SANDBOX_CALL_TOKEN,'x-sandbox-name':session.sandboxName};
  const deadline=()=>signal?AbortSignal.any([signal,AbortSignal.timeout((timeout+60)*1000)]):AbortSignal.timeout((timeout+60)*1000);
@@ -96,12 +101,23 @@ export async function runCodeSandboxTool(env:Record<string,unknown>,session:Code
   return {exported:true,path:p.path,bytes:bytes.length,resource};
  }
  const body=tool==='code_run'?{command:(parsed as {command:string}).command,timeoutSeconds:timeout}:motion?{command:['render-motion','--input',quote(motion.input),'--output',quote(motion.output),'--width',String(motion.width),'--height',String(motion.height),'--fps',String(motion.fps),'--duration',String(motion.durationSeconds),'--quality',motion.quality,...(motion.audio?['--audio',quote(motion.audio)]:[]),...(motion.poster?['--poster',quote(motion.poster)]:[])].join(' '),timeoutSeconds:timeout}:parsed;
- const response=await c.CODE_SANDBOX!.fetch('https://sandbox.internal/'+operation[tool],{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),signal:deadline()});
+ // Compute metering (B-07): reserve the timeout ceiling on the credit hold
+ // before the container runs, settle the actual minutes after. Fail-closed
+ // when the operator requires metering and no meter was wired.
+ const metered=tool==='code_run'||!!motion;
+ if(metered&&!session.meter&&(env as SandboxConfig).CODE_SANDBOX_METERING==='required')throw new AppError('La mesure du temps de calcul du bac à sable n’est pas configurée.',503,'sandbox_metering_unavailable');
+ const rate=sandboxUnitsPerMinute((env as SandboxConfig).CODE_SANDBOX_UNITS_PER_MINUTE);
+ const ceiling=metered?sandboxCeilingUnits(timeout,rate):0;
+ const claim=metered&&session.meter?await session.meter.claim({tool,ceilingUnits:ceiling,timeoutSeconds:timeout}):null;
+ let response:Response;
+ try{response=await c.CODE_SANDBOX!.fetch('https://sandbox.internal/'+operation[tool],{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),signal:deadline()});}
+ catch(error){await claim?.reject().catch(()=>undefined);throw error;}
  const result=await response.json().catch(()=>({})) as Record<string,unknown>;
- if((tool==='code_run'||motion)&&response.ok)session.commandSeconds+=Math.max(1,Math.ceil(Number(result.durationMs||0)/1000));
- if(response.ok)return result;
+ if(metered&&response.ok)session.commandSeconds+=Math.max(1,Math.ceil(Number(result.durationMs||0)/1000));
+ if(response.ok){const actual=claim?sandboxActualUnits(Number(result.durationMs||0),ceiling,rate):0;if(claim)await claim.confirm(actual);return claim?{...result,meteredUnits:actual}:result;}
+ await claim?.reject().catch(()=>undefined);
  const code=typeof result.code==='string'?result.code:'sandbox_failed';
- const message=code==='sandbox_file_error'?'Opération de fichier refusée par le système ('+String(result.errno||'erreur')+').':code==='sandbox_input_invalid'?'Paramètres refusés par le bac à sable : '+(Array.isArray(result.issues)?result.issues.join(', '):'entrée invalide')+'.':code==='sandbox_input_too_large'?'Contenu trop volumineux pour le bac à sable.':code==='sandbox_unavailable'||code==='sandbox_denied'?'Le bac à sable de code n’est pas disponible.':'Le bac à sable n’a pas pu terminer l’opération.';
+ const message=code==='sandbox_egress_denied'?(typeof result.message==='string'?result.message:'Sortie réseau refusée par la liste autorisée du bac à sable.'):code==='sandbox_file_error'?'Opération de fichier refusée par le système ('+String(result.errno||'erreur')+').':code==='sandbox_input_invalid'?'Paramètres refusés par le bac à sable : '+(Array.isArray(result.issues)?result.issues.join(', '):'entrée invalide')+'.':code==='sandbox_input_too_large'?'Contenu trop volumineux pour le bac à sable.':code==='sandbox_unavailable'||code==='sandbox_denied'?'Le bac à sable de code n’est pas disponible.':'Le bac à sable n’a pas pu terminer l’opération.';
  throw new AppError(message,response.status>=400&&response.status<500?response.status:502,code);
 }
 
@@ -114,8 +130,11 @@ async function importGithubRepo(env:Record<string,unknown>,session:CodeSandboxSe
  const ref=p.ref||target.ref||'',dir='/workspace/repos/'+target.repo.replace(/[^A-Za-z0-9._-]/g,'-');
  const token=await storage?.githubToken?.().catch(()=>null)||null;
  // The token exists only for the clone, in a file readable by this container's user, deleted right after.
- const askpass=token?`umask 077; printf '%s\\n' '#!/bin/sh' ${quote('echo '+quote(token))} > /tmp/.braand-askpass; chmod 700 /tmp/.braand-askpass; trap 'rm -f /tmp/.braand-askpass' EXIT; export GIT_ASKPASS=/tmp/.braand-askpass; `:'';
- const clone=await run(env,session,`set -e; ${askpass}export GIT_TERMINAL_PROMPT=0; mkdir -p /workspace/repos; rm -rf ${quote(dir)}; git clone --depth 1 ${ref?'--branch '+quote(ref)+' ':''}${quote(`https://${token?'x-access-token@':''}github.com/${target.owner}/${target.repo}.git`)} ${quote(dir)} 2>&1 | tail -5; rm -f /tmp/.braand-askpass; cd ${quote(dir)}; echo "---COMMIT---"; git log -1 --format='%h %s'; echo "---FILES---"; git ls-files | head -3000; echo "---PKG---"; head -c 20000 package.json 2>/dev/null || true; echo; echo "---ENV---"; cat .env.example .env.sample .env.local.example .env.template 2>/dev/null | head -c 8000 || true`,120,signal,storage);
+ // The token travels as a file through the service binding, never inside
+ // the command string (argv, journal); deleted by trap right after clone.
+ if(token)await runCodeSandboxTool(env,session,'code_write_file',{path:'.braand-askpass',content:'#!/bin/sh\necho '+quote(token)+'\n'},signal,storage);
+ const askpass=token?"chmod 700 /workspace/.braand-askpass; trap 'rm -f /workspace/.braand-askpass' EXIT; export GIT_ASKPASS=/workspace/.braand-askpass; ":'';
+ const clone=await run(env,session,`set -e; ${askpass}export GIT_TERMINAL_PROMPT=0; mkdir -p /workspace/repos; rm -rf ${quote(dir)}; git clone --depth 1 ${ref?'--branch '+quote(ref)+' ':''}${quote(`https://${token?'x-access-token@':''}github.com/${target.owner}/${target.repo}.git`)} ${quote(dir)} 2>&1 | tail -5; rm -f /workspace/.braand-askpass; cd ${quote(dir)}; echo "---COMMIT---"; git log -1 --format='%h %s'; echo "---FILES---"; git ls-files | head -3000; echo "---PKG---"; head -c 20000 package.json 2>/dev/null || true; echo; echo "---ENV---"; cat .env.example .env.sample .env.local.example .env.template 2>/dev/null | head -c 8000 || true`,120,signal,storage);
  const out=String(clone.stdout||'');
  if(clone.exitCode!==0||!out.includes('---COMMIT---'))throw new AppError(token?'Le dépôt n’a pas pu être cloné. Vérifiez le lien et l’accès de votre compte GitHub.':'Le dépôt n’a pas pu être cloné. S’il est privé, connectez votre compte GitHub dans Paramètres › Connexions.',400,'github_clone_failed');
  const section=(name:string,next:string)=>{const start=out.indexOf('---'+name+'---');if(start<0)return '';const from=start+name.length+7,end=next?out.indexOf('---'+next+'---',from):-1;return out.slice(from,end<0?undefined:end).trim();};
