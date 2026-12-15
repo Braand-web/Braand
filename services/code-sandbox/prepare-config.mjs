@@ -18,7 +18,7 @@ export function sandboxDeploymentConfig(environment,input,root){
   workers_dev:enabled,preview_urls:false,observability:{enabled:false},
   vars:{CODE_SANDBOX_ENABLED:enabled?'true':'false',CODE_SANDBOX_INTERNET:internet?'true':'false',CODE_SANDBOX_INSTANCE:instance},
   durable_objects:{bindings:[{name:'SANDBOX',class_name:'CodeSandbox'}]},
-  containers:[{class_name:'CodeSandbox',scheduling_policy:'durable_object',images:{sandbox:{dockerfile:path.join(root,'services/code-sandbox/Dockerfile'),buildContext:root}}}],
+  containers:[{class_name:'CodeSandbox',scheduling_policy:'durable_object',images:{sandbox:{dockerfile:path.join(root,'services/code-sandbox/Dockerfile'),build_context:root}}}],
   migrations:[{tag:'code-sandbox-v1',new_sqlite_classes:['CodeSandbox']}],
  };
 }

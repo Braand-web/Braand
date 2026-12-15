@@ -10,6 +10,6 @@
  "observability":{"enabled":false},
  "vars":{"CODE_SANDBOX_ENABLED":"false","CODE_SANDBOX_INTERNET":"false","CODE_SANDBOX_INSTANCE":"basic"},
  "durable_objects":{"bindings":[{"name":"SANDBOX","class_name":"CodeSandbox"}]},
- "containers":[{"class_name":"CodeSandbox","scheduling_policy":"durable_object","images":{"sandbox":{"dockerfile":"./Dockerfile","buildContext":"../.."}}}],
+ "containers":[{"class_name":"CodeSandbox","scheduling_policy":"durable_object","images":{"sandbox":{"dockerfile":"./Dockerfile","build_context":"../.."}}}],
  "migrations":[{"tag":"code-sandbox-v1","new_sqlite_classes":["CodeSandbox"]}]
 }
