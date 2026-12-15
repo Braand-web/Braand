@@ -6,6 +6,7 @@ import {catalog,summary,makeQuote,checkout,orderView,reconcileOrder,requestRefun
 import {organizationSummary,changeOrganization,acceptInvite} from '@/lib/organizations';
 import {topupPrice,CATALOG_VERSION} from '@/lib/billing-core.mjs';
 import {invoiceHTML} from '@/lib/invoice';
+import {enforceRateLimit} from '@/lib/rate-limit';
 import {creditNoteHTML} from '@/lib/credit-note';
 import type {InvoiceDocument,OrderRow} from '@/lib/billing-types';
 type Context={params:Promise<{path:string[]}>};
@@ -44,6 +45,7 @@ export async function GET(request:Request,context:Context){try{
  }catch(error){return failure(error);}}
 export async function POST(request:Request,context:Context){try{
  const who=await identity(request),{path}=await context.params,body=await privateJSON(request,1048576);
+ await enforceRateLimit('billing_write',request,who.user.userId);
  if(path[0]==='quotes'){
   const p=z.discriminatedUnion('kind',[z.object({kind:z.literal('topup'),quantity:z.number().int().refine(value=>[50,125,300].includes(value))}),z.object({kind:z.literal('subscription'),plan:z.enum(['essential','pro','business','enterprise']),cycle:z.enum(['period','annual'])}),z.object({kind:z.literal('upgrade'),plan:z.enum(['essential','pro','business','enterprise']).optional()})]).parse(body);
   return Response.json(await makeQuote(who,p),{status:201});

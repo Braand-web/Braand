@@ -294,7 +294,10 @@ export async function runAgent(tenant:string,conversationId:string,runId:string,
  // native read when this deployment has no Graph version configured.
  const tools=agentToolsForMode(workMode,initialToolDefinitions(),connectorTools);
  const connectorContext=workMode!=='autonomous'?(connectorTools.length?connectorWorkPolicy+'\nOutils connectés disponibles pour découverte et diagnostic. Leur présence ne prouve pas une connexion utilisateur ni une permission de publication.':'Outils connectés indisponibles pendant cette réponse. Ne prétends pas avoir vérifié les comptes ou permissions ; propose de vérifier les connexions dans les paramètres, sans simuler une action.'):'Les actions connectées sont exclues de ce mandat. Préserve le plan et indique qu’une publication ou dépense nécessite le parcours Accompagné et son approbation exacte.';
- const capacityEnabled=config().MODEL_ROUTING_ENABLED==='true'&&config().MODEL_ROUTING_POLICY==='adaptive';
+ // Two brains: Rapide by default, Puissant only through the same bounded
+// capacity selection (tier advanced), gated by approval above the credit
+// threshold in metering. Adaptive keeps its three tiers.
+ const capacityEnabled=config().MODEL_ROUTING_ENABLED==='true'&&['adaptive','two-brains'].includes(config().MODEL_ROUTING_POLICY||'');
  let capacity:CapacityState={tier:'light',changes:0},visibleText=false;
  let mediaEnableFailures = 0;
  const capacityEvidence={toolFailure:false,validationFailure:false};

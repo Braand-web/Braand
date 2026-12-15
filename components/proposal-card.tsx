@@ -21,6 +21,13 @@ export function ProposalCard({proposal,onOpen,onChange}:{proposal:Resource;onOpe
  const data=record(current.data),credits=Number(data.maxCredits||0),kind=mediaKind(data);
  // A ref, not the state: two clicks in the same instant must start one paid generation.
  const approve=async()=>{if(busy||starting.current)return;starting.current=true;setBusy(true);setError("");try{await api("/api/proposals/"+encodeURIComponent(current.id),post({version:current.version}));setCurrent(await api<Resource>("/api/resources/"+encodeURIComponent(current.id)));onChange?.();}catch(e){setError(e instanceof Error?e.message:"La génération n’a pas pu démarrer. Réessayez.");}finally{starting.current=false;setBusy(false);}};
+ if(data.kind==="model_escalation"){
+  if(current.status!=="awaiting_approval")return <div className="proposal-card"><p className="proposal-card-note">{current.status==="approved"||current.status==="completed"?"Capacité avancée autorisée pour ce plafond. Relancez votre demande pour l’utiliser.":"Cette autorisation n’est plus disponible ("+current.status+")."}</p></div>;
+  return <ApprovalCard icon={<Sparkles size={16}/>} title="Autoriser la capacité avancée ?" compactTitle="Capacité avancée · plafond exact"
+   fields={[{label:'Plafond exact',value:credits+' crédit'+(credits>1?'s':'')+' maximum'},{label:'Dépense',value:'Aucune avant votre relance'}]}
+   content={{label:'Ce que vous autorisez',text:String(data.rationale||'')}} busy={busy?'approve':null} error={error}
+   approveLabel="Autoriser ce plafond" busyLabel="Enregistrement…" onApprove={()=>void approve()}/>;
+ }
  if(data.kind==="media_plan")return current.status==='awaiting_approval'?<MediaPlanView key={current.id+':'+current.version} proposal={current} onApprove={()=>void approve()} busy={busy} approvalError={error}/>:<div className="proposal-card proposal-card-plan"><MediaPlanView key={current.id+":"+current.version} proposal={current} onApprove={()=>void approve()} busy={busy}/>{error&&<p className="proposal-card-error" role="alert">{error}</p>}</div>;
  const prompt=String(record(record(data.payload).input).prompt||"");
  if(media){const urls=outputURLs(record(media.data).output);return <div className="proposal-card proposal-card-result">{urls.length?urls.slice(0,4).map((url,index)=>kind==="video"?<video key={url} className="proposal-card-media" src={url} controls playsInline preload="metadata" aria-label={current.title}/>:kind==="audio"?<audio key={url} src={url} controls aria-label={current.title}/>:

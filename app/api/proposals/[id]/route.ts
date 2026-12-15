@@ -8,16 +8,28 @@ import {hasCurrentMediaPrice} from '@/lib/execution-policy.mjs';
 import {proposalSchema} from '@/lib/contracts';
 import {mediaQuoteFingerprint} from '@/lib/media-routing.mjs';
 import {approveAssembly,assemblyState} from '@/lib/media-render';
+import {enforceRateLimit} from '@/lib/rate-limit';
 import {pollMediaProposal} from '@/lib/media-jobs';
 import {linkMediaWork,wakeWorkForResource} from '@/lib/work';
 import {advanceMediaPlan,approveMediaPlan,mediaPlanState} from '@/lib/media-plans';
 export async function POST(request:Request,context:{params:Promise<{id:string}>}){try{
  const who=await identity(request,'approve'),{tenant}=who,{id}=await context.params;
+ await enforceRateLimit('approval_decide',request,who.user.userId);
  const {version}=z.object({version:z.number().int()}).parse(await privateJSON(request,1048576));
  const resource=await getResource(tenant,id),opId=id+':'+version;
  const previous=await db().prepare('SELECT id,status FROM operations WHERE id=? AND workspace_id=?').bind(opId,tenant).first();
  if(previous)return Response.json({operation:previous,replayed:true});
  assertVersion(resource.version,version);
+ if(resource.kind==='proposal'&&resource.data.kind==='model_escalation'){
+  // Puissant escalation card: approving records the exact ceiling for this
+  // conversation; the next message consumes it in metering. No spend here.
+  if(resource.status!=='awaiting_approval')throw new AppError('Cette autorisation a déjà été traitée.',409,'escalation_decided');
+  const payload=z.object({conversationId:z.string().nullable(),ceilingUnits:z.number().int().positive(),expiresAt:z.number().int()}).passthrough().parse(resource.data.payload);
+  if(payload.expiresAt<=Date.now())throw new AppError('Cette autorisation a expiré. Relancez votre demande pour en recevoir une nouvelle.',409,'escalation_expired');
+  const approved=await updateResource(tenant,id,version,{status:'approved'});
+  await auditLog(tenant,who.user.userId,'model.escalation_approved',id,{version,ceilingUnits:payload.ceilingUnits});
+  return Response.json({id,version:approved.version,status:'approved',ceilingUnits:payload.ceilingUnits});
+ }
  if(resource.kind==='proposal'&&resource.data.kind==='assembly')return Response.json(await approveAssembly(who,id,version));
  if(resource.kind==='proposal'&&resource.data.kind==='media_plan'){const approved=await approveMediaPlan(who,id,version);try{await advanceMediaPlan(tenant,id);}catch{/* The background tick continues. */}return Response.json(approved);}
  if(resource.kind!=='proposal'||resource.data.kind!=='media'||resource.status!=='awaiting_approval')throw new AppError('Proposition média à valider requise.',409);
