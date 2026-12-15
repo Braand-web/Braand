@@ -177,17 +177,19 @@ export async function meteredModel(b:RunBudget,role:string,url:string,init:Reque
  if(!response.ok||!response.body){await db().prepare("UPDATE provider_usage SET status=? WHERE id=?").bind(response.status>=500?'unknown':'rejected',id).run();return response;}
  let generationId=response.headers.get('x-generation-id');
  await db().prepare('UPDATE provider_usage SET request_id=? WHERE id=?').bind(connection.provider==='openrouter'?generationId:response.headers.get(connection.provider==='openai'?'x-request-id':'request-id'),id).run();
- const iterator=(selected?.provider==='openai'?normalizedResponses(response.body,selected):parseSSE(response.body))[Symbol.asyncIterator](),encoder=new TextEncoder();let usage:ModelUsage={},complete=false,finished=false;
+ const iterator=(selected?.provider==='openai'?normalizedResponses(response.body,selected):parseSSE(response.body))[Symbol.asyncIterator](),encoder=new TextEncoder();let usage:ModelUsage={},complete=false,finished=false;const latencyStarted=Date.now();let firstTextAt:number|null=null;
  const save=async()=>{if(finished)return;finished=true;let cost:number|null=null,estimated=false;const streamComplete=complete;
  if(connection.provider==='openrouter'){
   try{const actual=await generationCost(generationId||'',rate,{requireFinal:!streamComplete});cost=actual.xaf;usage={...usage,openrouter_cost_usd:actual.usd,routed_provider:actual.provider,stream_complete:streamComplete,cost_source:'generation'};complete=true;}catch{complete=false;if(streamComplete)try{usageUnits(usage,rate);estimated=true;usage={...usage,stream_complete:true,cost_source:'rate_estimate'};}catch{}}
  }else try{if(complete){if(selected&&Number(usage.input_tokens||0)+Number(usage.cache_creation_input_tokens||0)+Number(usage.cache_read_input_tokens||0)>selected.maxInputTokens)throw new AppError('Le contexte dépasse le tarif autorisé.',409,'usage_unknown');cost=usageUnits(usage,rate).xaf;}}catch{complete=false;}
-  await db().prepare('UPDATE provider_usage SET usage=?,cost_xaf=?,status=? WHERE id=?').bind(JSON.stringify(usage),cost,complete?'complete':estimated?'estimated':'unknown',id).run();};
+  await db().prepare('UPDATE provider_usage SET usage=?,cost_xaf=?,status=? WHERE id=?').bind(JSON.stringify(usage),cost,complete?'complete':estimated?'estimated':'unknown',id).run();
+  try{await db().prepare('INSERT INTO model_latency_samples(id,model,provider,duration_ms,first_text_ms,status,created_at) VALUES (?,?,?,?,?,?,?)').bind(uid(),connection.model,connection.provider,Date.now()-latencyStarted,firstTextAt===null?null:firstTextAt-latencyStarted,complete?'complete':'interrupted',Date.now()).run();}catch{/* table absente avant migration 0032 : la latence ne bloque jamais une réponse */}};
  const stream=new ReadableStream({async pull(controller){try{
   const item=await iterator.next();if(item.done){await save();controller.close();return;}
   const event=modelEventSchema.parse(item.value.data);
  if(event.type==='message_start'){const message=event.message===undefined?{}:modelRecordSchema.parse(event.message);if(selected&&message.model!==selected.model&&!(selected.provider==='openrouter'&&message.model===REASONING_MODELS[selected.key].model))throw new AppError('Le modèle fournisseur ne correspond pas au tarif autorisé.',409,'usage_unknown');if(connection.provider==='openrouter'&&typeof message.id==='string'&&/^gen-[a-zA-Z0-9_-]+$/.test(message.id)){if(generationId&&generationId!==message.id)throw new AppError('Identifiant de consommation incohérent.',409,'usage_unknown');generationId=message.id;await db().prepare('UPDATE provider_usage SET request_id=? WHERE id=?').bind(generationId,id).run();}usage={...(message.usage===undefined?{}:modelRecordSchema.parse(message.usage))};}
   if(event.type==='message_delta'&&event.usage)usage={...usage,...modelRecordSchema.parse(event.usage)};
+  if(firstTextAt===null&&JSON.stringify(event).includes('text_delta'))firstTextAt=Date.now();
   if(event.type==='message_stop'){complete=true;await save();}
   controller.enqueue(encoder.encode('event: '+(item.value.event||event.type)+'\ndata: '+JSON.stringify(event)+'\n\n'));
  }catch(error){await save();controller.error(error);}},async cancel(){controller.abort();await save();await iterator.return?.();}});

@@ -9,6 +9,7 @@ import {releaseReadiness} from './billing';
 import {modelReadiness} from './metering';
 import {routingEnabled,routingReadiness} from './model-router';
 import {APP_TRAFFIC_KEY} from './traffic-core.mjs';
+import {summarizeLatency} from './latency.mjs';
 
 export {PLATFORM_OWNER_IDS,platformAdminIds} from './platform-owners';
 import {platformAdminIds} from './platform-owners';
@@ -175,6 +176,26 @@ export async function adminAction(actorId:string,raw:unknown){
 
 /** Money: orders, subscriptions, refunds, credit lots and ledger movements. */
 export async function adminFinance(){
+ const [marginRows,funnelRows]=await Promise.all([
+  one(`SELECT (SELECT COALESCE(SUM(amount),0) FROM billing_orders WHERE status IN ${PAID}) revenue,
+    (SELECT COALESCE(SUM(amount),0) FROM billing_refunds WHERE status IN ('completed','paid','refunded')) refunds,
+    (SELECT COALESCE(SUM(cost_xaf),0) FROM provider_usage WHERE status IN ('complete','estimated')) ai_cost,
+    (SELECT COALESCE(SUM(actual_units),0) FROM agent_tool_usage WHERE status='complete') tool_units`),
+  one(`SELECT (SELECT COUNT(*) FROM auth_users) signups,
+    (SELECT COUNT(*) FROM auth_users WHERE verified_at IS NOT NULL) verified,
+    (SELECT COUNT(DISTINCT workspace_id) FROM runs) activated,
+    (SELECT COUNT(DISTINCT organization_id) FROM billing_orders WHERE status IN ${PAID}) paying`),
+ ]).catch(()=>[null,null]);
+ const revenueXaf=n(marginRows?.revenue),refundsXaf=n(marginRows?.refunds),aiCostXaf=Math.round(n(marginRows?.ai_cost)*100)/100;
+ // Tool usage is metered in credit units (100 units = 1 credit = 4 XAF design ceiling).
+ const toolCostXaf=Math.round(n(marginRows?.tool_units)/100*4*100)/100;
+ const netRevenueXaf=revenueXaf-refundsXaf,meteredCostXaf=Math.round((aiCostXaf+toolCostXaf)*100)/100;
+ const measuredMargin={revenueXaf,refundsXaf,netRevenueXaf,aiCostXaf,toolCostXaf,meteredCostXaf,
+  grossMarginXaf:Math.round((netRevenueXaf-meteredCostXaf)*100)/100,
+  marginRate:netRevenueXaf>0?Math.round((netRevenueXaf-meteredCostXaf)/netRevenueXaf*1000)/10:null,
+  complete:false,note:'Marge sur coûts mesurés seulement (modèles + outils). Infrastructure, e-mails, frais de paiement, support et taxes ne sont pas encore mesurés : ce n’est pas la marge nette.'};
+ const funnel={signups:n(funnelRows?.signups),verified:n(funnelRows?.verified),activated:n(funnelRows?.activated),paying:n(funnelRows?.paying),
+  note:'activated = espaces ayant lancé au moins une réponse ; paying = organisations avec commande payée.'};
  const [orders,subscriptions,refunds,lots,ledger,statuses]=await Promise.all([
   all('SELECT o.id,o.status,o.amount,o.product,o.created_at,u.email FROM billing_orders o LEFT JOIN organizations g ON g.id=o.organization_id LEFT JOIN auth_users u ON u.id=g.owner_id ORDER BY o.created_at DESC LIMIT 100'),
   all('SELECT s.id,s.plan,s.cycle,s.status,s.start_at,s.end_at,s.contract_price,u.email FROM billing_subscriptions s LEFT JOIN organizations g ON g.id=s.organization_id LEFT JOIN auth_users u ON u.id=g.owner_id ORDER BY s.start_at DESC LIMIT 100'),
@@ -183,7 +204,7 @@ export async function adminFinance(){
   all('SELECT l.kind,l.units,l.created_at,u.email FROM credit_ledger l LEFT JOIN organizations g ON g.id=l.organization_id LEFT JOIN auth_users u ON u.id=g.owner_id ORDER BY l.created_at DESC LIMIT 100'),
   all('SELECT status,COUNT(*) n,COALESCE(SUM(amount),0) xaf FROM billing_orders GROUP BY status'),
  ]);
- return {orders,subscriptions,refunds,ordersByStatus:statuses,lots:(lots as Row[]).map(l=>({source:String(l.source),lots:n(l.lots),granted:credits(l.granted),remaining:credits(l.remaining)})),ledger:(ledger as Row[]).map(l=>({kind:String(l.kind),credits:credits(l.units),createdAt:n(l.created_at),email:l.email?String(l.email):null})),readiness:releaseReadiness()};
+ return {measuredMargin,funnel,orders,subscriptions,refunds,ordersByStatus:statuses,lots:(lots as Row[]).map(l=>({source:String(l.source),lots:n(l.lots),granted:credits(l.granted),remaining:credits(l.remaining)})),ledger:(ledger as Row[]).map(l=>({kind:String(l.kind),credits:credits(l.units),createdAt:n(l.created_at),email:l.email?String(l.email):null})),readiness:releaseReadiness()};
 }
 
 /** AI: calls and cost by model, adaptive brain split, rejections. */
@@ -202,8 +223,10 @@ export async function adminAi(days=30,now=Date.now()){
   one("SELECT SUM(CASE WHEN action LIKE 'tool_failed.%' AND json_extract(detail,'$.code')='file_check_failed' THEN 1 ELSE 0 END) refused,SUM(CASE WHEN json_extract(detail,'$.check') IS NOT NULL THEN 1 ELSE 0 END) passed FROM audit WHERE created_at>? AND (action LIKE 'tool_failed.%' OR json_extract(detail,'$.check') IS NOT NULL)",since),
  ]);
  const total=(byModel as Row[]).reduce((s,r)=>s+n(r.xaf),0);
+ const latencyRows=await all('SELECT model,duration_ms durationMs,first_text_ms firstTextMs FROM model_latency_samples WHERE created_at>? ORDER BY created_at DESC LIMIT 5000',since).catch(()=>[] as Row[]);
+ const latency=summarizeLatency(latencyRows as {model:string;durationMs:number;firstTextMs:number|null}[]);
  const readiness=(()=>{try{return {model:modelReadiness(),routing:routingEnabled(config())?routingReadiness(config()):{enabled:false}};}catch{return {model:{ready:false},routing:{enabled:false}};}})();
- return {days,byModel:(byModel as Row[]).map(r=>({model:String(r.model||'inconnu'),calls:n(r.calls),costXaf:Math.round(n(r.xaf)*100)/100,avgXaf:Math.round(n(r.avg)*100)/100})),byDay,status,answers:n(runs?.n),costXaf:Math.round(total*100)/100,costPerAnswerXaf:n(runs?.n)?Math.round(total/n(runs?.n)*100)/100:0,readiness,upgrades:(upgrades as Row[]).map(r=>({reason:String(r.reason||'inconnu'),tier:String(r.tier||''),count:n(r.n)})),fallbacks:(fallbacks as Row[]).map(r=>({code:String(r.code||'inconnu'),count:n(r.n)})),fileChecks:{passed:n(fileChecks?.passed),refused:n(fileChecks?.refused)}};
+ return {days,byModel:(byModel as Row[]).map(r=>({model:String(r.model||'inconnu'),calls:n(r.calls),costXaf:Math.round(n(r.xaf)*100)/100,avgXaf:Math.round(n(r.avg)*100)/100})),byDay,status,answers:n(runs?.n),costXaf:Math.round(total*100)/100,costPerAnswerXaf:n(runs?.n)?Math.round(total/n(runs?.n)*100)/100:0,readiness,upgrades:(upgrades as Row[]).map(r=>({reason:String(r.reason||'inconnu'),tier:String(r.tier||''),count:n(r.n)})),fallbacks:(fallbacks as Row[]).map(r=>({code:String(r.code||'inconnu'),count:n(r.n)})),fileChecks:{passed:n(fileChecks?.passed),refused:n(fileChecks?.refused)},latency};
 }
 
 /** Media and paid tools: generations by provider/operation and status. */

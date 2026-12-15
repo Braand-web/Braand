@@ -6,6 +6,7 @@ import { config, db, uid } from './server';
 import { AppError } from './core.mjs';
 import { validateBrowserURL, normalizeBrowserDomains } from './browser-policy.mjs';
 import { digest } from './platform-contracts';
+import { markdownCitation } from './citation-format.mjs';
 import { claimToolUsage, confirmToolUsage, rejectToolUsage, unknownToolUsage } from './tool-usage';
 import type { RunBudget } from './metering';
 import type { AgentScope } from './agent-state';
@@ -102,7 +103,7 @@ async function storeSource(scope: AgentScope, source: {
 }) {
     const url = publicResearchURL(source.url), now = Date.now(), id = uid(), excerpt = source.content.slice(0, source.kind === 'page_read' ? 20000 : 3000), hash = await digest(excerpt);
     await db().prepare('INSERT INTO research_sources(id,workspace_id,conversation_id,run_id,url,title,accessed_at,published_at,excerpt,digest,access_kind,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, scope.tenant, scope.conversationId, scope.runId, url, source.title.slice(0, 250), now, source.publishedAt?.slice(0, 100) || null, excerpt, hash, source.kind, now + 30 * 86400000).run();
-    return { id, url, title: source.title.slice(0, 250), accessedAt: now, publishedAt: source.publishedAt || null, content: excerpt, digest: hash, access: source.kind, truncated: source.content.length > excerpt.length };
+    return { id, url, title: source.title.slice(0, 250), citation: markdownCitation({title: source.title, url, accessedAt: now}), accessedAt: now, publishedAt: source.publishedAt || null, content: excerpt, digest: hash, access: source.kind, truncated: source.content.length > excerpt.length };
 }
 export async function researchWeb(scope: AgentScope, budget: RunBudget, input: unknown) {
     const p = z.object({ query: z.string().trim().min(3).max(500), domains: z.array(z.string().max(250)).max(8).default([]),provider:z.enum(['firecrawl','configured']).optional() }).strict().parse(input);

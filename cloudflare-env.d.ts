@@ -54,6 +54,7 @@ declare namespace Cloudflare {
     COMPOSIO_INSTANT_CATALOG_JSON?: string;
     BUCKET?: R2Bucket;
     FILE_PREVIEW_V1?: string;
+    FILE_SHARE_LINKS_ENABLED?: string;
     FILE_URL_SIGNING_SECRET?: string;
     ANTHROPIC_API_KEY?: string;
     ANTHROPIC_MODEL?: string;

@@ -14,7 +14,9 @@ export function db(){if(!env.DB)throw new AppError("Stockage indisponible.",503,
 export const uid=()=>crypto.randomUUID();
 export type StoredResource=Omit<Resource,'data'>&{data:string};
 export async function identity(request?:Request,action?:string){
- if(request&&request.method!=="GET"){const origin=request.headers.get("origin");if(origin&&origin!==new URL(request.url).origin)throw new AppError("Origine non autorisée.",403);}
+ if(request&&request.method!=="GET"){const origin=request.headers.get("origin");if(origin&&origin!==new URL(request.url).origin)throw new AppError("Origine non autorisée.",403);
+  // CSRF (B-39): a cross-site browser request never mutates, even without Origin.
+  if(request.headers.get("sec-fetch-site")==="cross-site")throw new AppError("Origine non autorisée.",403);}
  const user=await getBraandUser();if(!user)throw new AppError("Connectez-vous pour enregistrer votre travail.",401,"authentication_required");
  // A suspended account (administration) cannot use Braand. Missing table = nobody suspended.
  // Both reads run together: each database trip costs time for distant users.

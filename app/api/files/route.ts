@@ -1,7 +1,7 @@
 import {env} from "cloudflare:workers";
 import {fileIdentity,getResource,failure,uid,db,config} from "@/lib/server";
 import {AppError,safeFilename} from "@/lib/core.mjs";
-import {FILE_POLICY,contentSecurityHeaders,declaredTypeMatches,detectFileType,imageWithinPixelLimit,safeResourceDto} from "@/lib/file-policy.mjs";
+import {FILE_POLICY,contentSecurityHeaders,declaredTypeMatches,detectFileType,imageWithinPixelLimit,safeResourceDto,scanUploadThreats} from "@/lib/file-policy.mjs";
 import type {FileRecord} from "@/lib/contracts";
 
 const displayName=(name:string)=>name.normalize("NFC").replace(/[\u0000-\u001f\u007f]/gu,"").slice(0,FILE_POLICY.maxDisplayNameChars)||"Fichier";
@@ -23,6 +23,7 @@ export async function POST(request:Request){try{
   const previewEnabled=config().FILE_PREVIEW_V1==="true",allowedTypes=previewEnabled?FILE_POLICY.uploadTypes:FILE_POLICY.legacyUploadTypes;
   if(!detected||!allowedTypes.has(detected))throw new AppError(previewEnabled?"Formats acceptés : PNG, JPEG, WebP, PDF, texte, Markdown, CSV, JSON, MP3, M4A, WAV, OGG, MP4 et WebM.":"Formats acceptés : PNG, JPEG, WebP et texte.",415,"file_type_unsupported");
  if(!declaredTypeMatches(advertised,detected))throw new AppError("Le type du fichier ne correspond pas à son contenu.",415,"file_type_mismatch");
+ if(scanUploadThreats(bytes,detected))throw new AppError("Ce fichier contient des macros ou du contenu actif et ne peut pas être accepté.",415,"file_rejected_security");
  if(detected.startsWith("image/")&&!imageWithinPixelLimit(bytes,detected))throw new AppError(`Image invalide ou trop grande : limite de ${FILE_POLICY.maxImageSizeLabel}.`,415,"file_rejected_security");
  const digest=await sha256(bytes),duplicate=await db().prepare("SELECT * FROM files WHERE workspace_id=? AND sha256=? AND status='ready'").bind(tenant,digest).first<FileRecord>();
  if(duplicate){const resource=await getResource(tenant,duplicate.id);return Response.json(safeResourceDto(resource),{status:200,headers:{"X-File-Deduplicated":"true"}});}
