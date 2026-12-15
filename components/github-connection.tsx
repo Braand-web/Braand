@@ -8,7 +8,7 @@ import {api} from "@/lib/client-api";
 import {Button} from "./ds";
 import "./github-connection.css";
 
-type Status = {available: boolean; connected: boolean; login: string | null};
+type Status = {available: boolean; connected: boolean; login: string | null; scopes?: string | null; scopesBroad?: boolean; mode?: string};
 const NOTICES: Record<string, string> = {connected: "Votre compte GitHub est connecté.", cancelled: "Connexion GitHub annulée.", invalid: "Le lien de connexion a expiré. Recommencez.", failed: "La connexion GitHub n’a pas abouti. Réessayez.", unavailable: "La connexion GitHub n’est pas encore activée sur Braand."};
 
 export function GithubConnection() {
@@ -22,6 +22,7 @@ export function GithubConnection() {
   <div>
    <strong>GitHub</strong>
    <p>{status.connected ? <>Connecté en tant que <b>@{status.login}</b>. Braand peut ouvrir vos dépôts privés et vous proposer ses modifications en pull request, toujours avec votre accord.</> : "Les dépôts publics s’ouvrent sans connexion. Connectez votre compte pour vos dépôts privés et pour recevoir les modifications de Braand en pull request."}</p>
+   {status.connected && status.scopesBroad && <p className="github-connection-notice" role="status">Accès actuel large (ancien mode OAuth, tous vos dépôts). La migration vers un accès par dépôt est préparée mais pas encore activée.</p>}
    {notice && <p className="github-connection-notice" role="status">{notice}</p>}
   </div>
   {status.connected

@@ -1,7 +1,7 @@
 import {db,uid,auditLog} from './server';
 import {AppError} from './core.mjs';
 import {activeRights,type BillingIdentity} from './billing';
-import {roleAllows,teamPlan} from './billing-core.mjs';
+import {canInviteRole,roleAllows,teamPlan} from './billing-core.mjs';
 const q=(sql:string,...args:unknown[])=>db().prepare(sql).bind(...args);
 type OrganizationChange={action:'space';name:string}|{action:'invite';email:string;role:string;spaces:string[]}|{action:'revoke';userId:string}|{action:'limit';scope:'organization'|'workspace'|'member';scopeId:string;credits:number};
 export async function organizationSummary(who:BillingIdentity){
@@ -23,6 +23,7 @@ export async function changeOrganization(who:BillingIdentity,input:OrganizationC
   await auditLog(who.tenant,who.user.userId,'space.created',id,{organization:who.organization});return {id};
  }
  if(input.action==='invite'){
+  if(!canInviteRole(who.role,input.role))throw new AppError('Seul le propriétaire peut inviter un administrateur.',403);
   const spaces=await q('SELECT id FROM workspaces WHERE organization_id=?',who.organization).all<{id:string}>();
   if(!input.spaces.length||input.spaces.some((id:string)=>!spaces.results.some(r=>r.id===id)))throw new AppError('Espaces invalides.');
   const token=uid()+uid(),hash=await digest(token),id=uid(),now=Date.now();

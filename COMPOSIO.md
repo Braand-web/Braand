@@ -37,6 +37,8 @@ Le modèle reçoit seulement les méta-outils de recherche et de schémas, plus 
 
 Les lectures explicitement étiquetées `readOnlyHint`, sans métadonnées contradictoires, sont autorisées sur un compte actif vérifié. Les métadonnées inconnues exigent une approbation. Ces tags sont des indications du catalogue, pas une preuve sémantique absolue du comportement d’une API tierce.
 
+B-36 (Lot 6, flag OFF) : `COMPOSIO_ALLOWLIST_ENFORCED=false` journalise en mode shadow chaque lecture non vérifiée dans `connector_policy_events` (sans arguments) ; à `true`, seules les lectures vérifiées Braand de `lib/connector-policy.mjs` (Facebook, Instagram, WhatsApp, Gmail, Google Agenda : scopes minimaux documentés, liste vide au départ) s'exécutent en silence, tout le reste exige l'approbation exacte. Voir `docs/CONNECTORS.md`.
+
 Toute écriture crée une proposition contenant le toolkit, l’outil, le compte, les arguments exacts et une échéance de quinze minutes. Le modèle ne peut pas cliquer sur son approbation. La proposition est liée côté serveur à l’utilisateur, à l’espace et à la session. Un remplacement du compte ou une modification des paramètres invalide l’accord. Un double clic ne provoque qu’une exécution. Les résultats incertains ne sont jamais resoumis automatiquement.
 
 Les propositions sont accessibles dans **Missions**. Après approbation, l’agent peut lire leur reçu avec `braand_connector_receipt`, puis préparer l’étape suivante. La poursuite automatique hors ligne n’est pas ajoutée par ce connecteur. Les fichiers ou créations Braand doivent être transmis dans le format/URL accepté par l’outil découvert : cette intégration ne prouve pas encore un parcours réel complet d’import d’une création, création de campagne et diffusion.

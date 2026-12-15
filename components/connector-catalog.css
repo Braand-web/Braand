@@ -58,3 +58,8 @@ html[data-design-system="muse"] .connector-catalog .connector-logo img { width: 
  .connector-detail-body { padding: 52px 20px max(24px,env(safe-area-inset-bottom)); }
  .connector-detail-close { width: 44px; height: 44px; top: 8px; right: 8px; }
 }
+.connector-priority { margin: 16px 0; }
+.connector-priority-note { color: var(--ds-muted); font-size: var(--text-xs); line-height: 18px; margin: 0 0 12px; }
+.connector-priority-row { cursor: default; }
+.connector-priority-row:hover { background: transparent; }
+.connector-priority-scopes { color: var(--ds-muted); font-size: var(--text-xs); line-height: 18px; overflow-wrap: anywhere; }

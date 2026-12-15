@@ -175,6 +175,20 @@ await check('Active own-account read-only tool executes with exact arguments and
  const input={fields:['id','name']},before=countExecutions();await proposal(call('METAADS_GET_AD_ACCOUNTS',input));assert.equal(countExecutions(),before+1);
  assert.deepEqual(calls.filter(item=>item.kind==='execute').at(-1),{kind:'execute',session:sessions.values().next().value.sessionId,name:'METAADS_GET_AD_ACCOUNTS',input,options:{account:'account_owner'}});
 });
+await check('B-36 shadow journals unverified reads; enforced flag turns them into approval cards',async()=>{
+ const shadow=sql.prepare("SELECT decision,reason,enforced FROM connector_policy_events WHERE tool_slug='METAADS_GET_AD_ACCOUNTS' ORDER BY created_at DESC LIMIT 1").get();
+ assert.deepEqual({...shadow},{decision:'allow_read',reason:'shadow_read_unverified',enforced:0});
+ const before=countExecutions();env.COMPOSIO_ALLOWLIST_ENFORCED='true';
+ try{
+  const pending=await proposal(call('METAADS_GET_AD_ACCOUNTS',{fields:['id']}));
+  assert.equal(pending.status,'pending','enforced read must not execute silently');
+  assert.equal(countExecutions(),before);
+  const event=sql.prepare("SELECT decision,reason,enforced FROM connector_policy_events WHERE tool_slug='METAADS_GET_AD_ACCOUNTS' ORDER BY created_at DESC LIMIT 1").get();
+  assert.deepEqual({...event},{decision:'approval',reason:'read_not_allowlisted',enforced:1});
+  await c.decideConnectorAction(who,pending.id,'reject');
+ }finally{delete env.COMPOSIO_ALLOWLIST_ENFORCED;}
+ assert.equal(countExecutions(),before,'rejected enforced read never executes');
+});
 await check('Inactive accounts and a foreign connected-account override cannot be executed or revoked',async()=>{
  const before=countExecutions();accounts.get('account_owner').status='EXPIRED';await assert.rejects(()=>proposal(call('METAADS_GET_AD_ACCOUNTS')));accounts.get('account_owner').status='ACTIVE';
  await assert.rejects(()=>proposal({...call('METAADS_GET_AD_ACCOUNTS'),accountId:'account_other'}));await assert.rejects(()=>c.revokeConnector(who,'account_other'));assert.equal(countExecutions(),before);assert.equal(revoked.length,0);
