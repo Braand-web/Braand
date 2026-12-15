@@ -25,7 +25,7 @@ RUN mkdir -p /opt/braand/services/code-sandbox/agent /opt/braand/lib \
  && npm init -y >/dev/null \
  && npm install --no-audit --no-fund --silent @anthropic-ai/claude-agent-sdk@0.3.346 \
  && npm cache clean --force
-COPY agent/runner.mjs agent/runner-options.mjs /opt/braand/services/code-sandbox/agent/
+COPY services/code-sandbox/agent/runner.mjs services/code-sandbox/agent/runner-options.mjs /opt/braand/services/code-sandbox/agent/
 COPY lib/code-agent-guardrails.mjs /opt/braand/lib/code-agent-guardrails.mjs
 ENV CODE_AGENT_ENTRYPOINT="node /opt/braand/services/code-sandbox/agent/runner.mjs"
 # Python for data work, automation and files (Excel, Word, PowerPoint, PDF,
@@ -40,7 +40,7 @@ RUN python3 -m venv /opt/python \
 ENV PATH=/opt/python/bin:$PATH MPLBACKEND=Agg
 ENV NODE_PATH=/usr/local/lib/node_modules
 COPY --from=sandbox-tools /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
-COPY motion/render-motion.mjs /opt/braand/render-motion.mjs
+COPY services/code-sandbox/motion/render-motion.mjs /opt/braand/render-motion.mjs
 RUN printf '#!/bin/sh\nexec node /opt/braand/render-motion.mjs "$@"\n' > /usr/local/bin/render-motion && chmod +x /usr/local/bin/render-motion
 # The container holds no Braand secrets; each sandbox is a separate instance.
 RUN mkdir -p /workspace
