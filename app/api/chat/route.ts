@@ -17,10 +17,12 @@ import {responseCitationMarks,responseSources,responseStatus} from '@/lib/respon
 import {withoutSupplierNames} from '@/lib/supplier-names.mjs';
 import {containsExplicitLoginSecret} from '@/lib/chat-secret-guard.mjs';
 import {privateJSON} from '@/lib/private-json';
+import {enforceRateLimit} from '@/lib/rate-limit';
 export async function POST(request:Request){
  let tenant="",conversationId="",locked=false,budget:RunBudget|undefined;
  try{
   const who=await identity(request);tenant=who.tenant;
+  await enforceRateLimit('chat_send',request,who.user.userId);
   await ensureModelPricing();
   if(routingEnabled(config()))routedModel(config(),{task:'conversation'});else requireModel();
   const body=z.object({receiptId:z.string().uuid().optional(),text:z.string().trim().min(1).max(16000),conversationId:z.string().max(160).optional(),projectId:z.string().max(160).nullable().optional(),referenceProjectIds:z.array(z.string().max(160)).max(3).default([]),attachments:z.array(z.string().max(160)).max(FILE_POLICY.maxFilesPerMessage).default([]),maxCredits:z.number().int().min(1).max(1000),workMode:z.enum(["accompanied","autonomous"]).default("accompanied"),ui:z.unknown().optional()}).parse(await privateJSON(request,80000));

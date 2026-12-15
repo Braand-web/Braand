@@ -8,6 +8,7 @@ import {routingEnabled,routedModel,REASONING_MODELS,type RoutingRequest,type Rou
 import {routedRequest,normalizedResponses,anthropicBody} from './model-client';
 import {ensureModelPricing,currentPricingRate} from './model-pricing';
 import {toolUsage} from './tool-usage';
+import {recordRoutingDecision,settleRoutingDecision,enforceEscalationApproval} from './routing-journal';
 export type {ModelRate} from './model-protocol';
 export type RunBudget={connectorReceipt?:{id:string;data:string;truncated:boolean};referenceProjectIds?:string[];uiContext?:string|null;creditContext?:string|null;who:BillingIdentity;holdId:string;limit:number;runId:string;rate:ModelRate;videoMotionPreferred?:boolean;workId?:string;workStepId?:string;workContext?:string;beforeTool?:()=>Promise<void>;beforeModel?:()=>Promise<void>};
 export type RunSettlementBudget=Pick<RunBudget,'runId'|'holdId'>&{rate?:ModelRate};
@@ -169,12 +170,22 @@ export async function meteredModel(b:RunBudget,role:string,url:string,init:Reque
  while(low<high){const mid=Math.ceil((low+high)/2);if(ceilingFor(mid)<=available)low=mid;else high=mid-1;}
  if(low<Math.min(128,requestedOutputTokens))throw new AppError('Le plafond accepté est trop bas pour produire une réponse utile. Augmentez-le avant de continuer.',402,'budget_exhausted');
  body.max_tokens=low;
+ // Two-brain journal + Puissant gate: the decision (brain, rule, estimate,
+ // no content) is journalized, and an escalation estimated above the
+ // approval threshold stops here, before any provider call or claim, until
+ // the user approves the exact card. See lib/routing-journal.ts.
+ let journalId:string|null=null;
+ if(selected){
+  const journalCtx={organization:b.who.organization,tenant:b.who.tenant,runId:b.runId,holdId:b.holdId,policy:config().MODEL_ROUTING_POLICY,selected,inputEstimate:inputTokens,estimatedUnits:ceilingFor(requestedOutputTokens)};
+  await enforceEscalationApproval({...journalCtx,userId:b.who.user.userId});
+  journalId=await recordRoutingDecision(journalCtx);
+ }
  const controller=new AbortController(),signal=init.signal?AbortSignal.any([init.signal,controller.signal,AbortSignal.timeout(120000)]):AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]);
  init=selected?routedRequest(selected,body,signal).init:{...init,body:JSON.stringify(body),signal};
  const id=uid(),claimed=await db().prepare("INSERT INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,rate,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM provider_usage WHERE hold_id=? AND status IN ('pending','unknown')) AND (SELECT COUNT(*) FROM provider_usage WHERE hold_id=?)=? AND NOT EXISTS(SELECT 1 FROM agent_tool_usage WHERE hold_id=? AND status IN ('pending','unknown'))").bind(id,b.who.organization,b.who.tenant,b.runId,b.holdId,connection.provider,role,JSON.stringify({...rate,inputEstimate:inputTokens,inputMethod:connection.provider==='anthropic'?'anthropic_count_tokens':'conservative_estimate',...(selected?{routingTask:selected.routing.task,escalation:selected.routing.escalation}:{} )}),Date.now(),b.holdId,b.holdId,used.results.length,b.holdId).run();
  if(!claimed.meta.changes)throw new AppError('Le budget est utilisé par un autre appel ou attend un rapprochement.',409,'model_budget_busy');
  let response:Response;try{response=await fetchWithRetry(url,init);}catch(error){await db().prepare("UPDATE provider_usage SET status='unknown' WHERE id=?").bind(id).run();throw error;}
- if(!response.ok||!response.body){await db().prepare("UPDATE provider_usage SET status=? WHERE id=?").bind(response.status>=500?'unknown':'rejected',id).run();return response;}
+ if(!response.ok||!response.body){await db().prepare("UPDATE provider_usage SET status=? WHERE id=?").bind(response.status>=500?'unknown':'rejected',id).run();await settleRoutingDecision(journalId,{status:response.status>=500?'unknown':'rejected'});return response;}
  let generationId=response.headers.get('x-generation-id');
  await db().prepare('UPDATE provider_usage SET request_id=? WHERE id=?').bind(connection.provider==='openrouter'?generationId:response.headers.get(connection.provider==='openai'?'x-request-id':'request-id'),id).run();
  const iterator=(selected?.provider==='openai'?normalizedResponses(response.body,selected):parseSSE(response.body))[Symbol.asyncIterator](),encoder=new TextEncoder();let usage:ModelUsage={},complete=false,finished=false;
@@ -182,7 +193,9 @@ export async function meteredModel(b:RunBudget,role:string,url:string,init:Reque
  if(connection.provider==='openrouter'){
   try{const actual=await generationCost(generationId||'',rate,{requireFinal:!streamComplete});cost=actual.xaf;usage={...usage,openrouter_cost_usd:actual.usd,routed_provider:actual.provider,stream_complete:streamComplete,cost_source:'generation'};complete=true;}catch{complete=false;if(streamComplete)try{usageUnits(usage,rate);estimated=true;usage={...usage,stream_complete:true,cost_source:'rate_estimate'};}catch{}}
  }else try{if(complete){if(selected&&Number(usage.input_tokens||0)+Number(usage.cache_creation_input_tokens||0)+Number(usage.cache_read_input_tokens||0)>selected.maxInputTokens)throw new AppError('Le contexte dépasse le tarif autorisé.',409,'usage_unknown');cost=usageUnits(usage,rate).xaf;}}catch{complete=false;}
-  await db().prepare('UPDATE provider_usage SET usage=?,cost_xaf=?,status=? WHERE id=?').bind(JSON.stringify(usage),cost,complete?'complete':estimated?'estimated':'unknown',id).run();};
+  await db().prepare('UPDATE provider_usage SET usage=?,cost_xaf=?,status=? WHERE id=?').bind(JSON.stringify(usage),cost,complete?'complete':estimated?'estimated':'unknown',id).run();
+  let actualUnits:number|null=null;try{actualUnits=usageUnits(usage,rate).units;}catch{/* unknown stays unknown */}
+  await settleRoutingDecision(journalId,{status:complete?'complete':estimated?'estimated':'unknown',actualUnits,costXaf:cost});};
  const stream=new ReadableStream({async pull(controller){try{
   const item=await iterator.next();if(item.done){await save();controller.close();return;}
   const event=modelEventSchema.parse(item.value.data);

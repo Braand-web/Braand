@@ -6,7 +6,7 @@ Le modèle principal choisit les outils. Browserbase ne fournit ici aucun raison
 
 Un secret Cloudflare `WEB_PROVIDERS_JSON` contient les deux clés et leurs contrôles. Il n'est jamais exposé au client, à un outil du modèle ou à Git. Aucun identifiant de projet n'est demandé : l'API Browserbase infère son projet et le serveur le découvre pour consulter le quota. Deux secrets GitHub Actions alimentent la publication demandée. Les installations, fichiers temporaires, compilations et preuves restent dans le runner GitHub, sans nouvelle copie de travail locale.
 
-La commande manuelle du workflow CI, sur `feat/browserbase-firecrawl`, avec `release_providers=true`, vérifie la révision complète, exécute les tests réels bornés, supprime le Worker de recette, publie l'artefact vérifié, puis active les fournisseurs. Les autres connexions et secrets restent conservés. Une preuve simulée ne remplace pas cette étape.
+La commande manuelle du workflow CI, sur `main` uniquement (gate B-20 : environnement GitHub `production`, aucune branche spéciale ne déploie), avec `release_providers=true`, vérifie la révision complète, exécute les tests réels bornés, supprime le Worker de recette, publie l'artefact vérifié, puis active les fournisseurs. Les autres connexions et secrets restent conservés. Une preuve simulée ne remplace pas cette étape.
 
 ## Coûts et quotas
 
