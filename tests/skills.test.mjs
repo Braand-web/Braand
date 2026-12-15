@@ -93,7 +93,7 @@ test('adapted methods support model-led multilingual selection and progressive r
 
 test('settings metadata matches the reviewed registry and rejects private prose or extra executable fields',()=>{
  const skills=reviewedSkillMetadata();const dto=reviewedSkillCatalogSchema.parse({skills});
- assert.equal(dto.skills.length,299);assert.equal(new Set(dto.skills.map(skill=>skill.id)).size,299);
+ assert.equal(dto.skills.length,501);assert.equal(new Set(dto.skills.map(skill=>skill.id)).size,501);
  assert.equal(reviewedSkillCatalogSchema.safeParse({skills:[{...skills[0],content:'private instructions'}]}).success,false);
  assert.equal(reviewedSkillCatalogSchema.safeParse({skills:[{...skills[0],tools:['shell']}]}).success,false);
  assert.equal(reviewedSkillCatalogSchema.safeParse({skills:[{...skills[0],id:'../unreviewed'}]}).success,false);
@@ -141,10 +141,19 @@ test('community skills are pinned, hash-verified, searchable and summarised inst
  const verified=spawnSync(process.execPath,['scripts/import-community-skills.mjs','--verify'],{encoding:'utf8'});assert.equal(verified.status,0,verified.stderr);assert.match(verified.stdout,/Verified 122 community skills/);
  const community=reviewedSkillMetadata().filter(skill=>['motion-design','gsap-timeline','systematic-debugging','brainstorming','grill-me','hyperframes','image-to-ui','design-mobile-apps','ai-video-generation','find-skills'].includes(skill.id));
  assert.equal(community.length,10);
- const discovery=skillDiscoveryContext();assert.match(discovery,/Méthodes communautaires vérifiées \(122/);assert.ok(!discovery.includes('gsap-timeline ['));assert.ok(discovery.length<16000);
+ const discovery=skillDiscoveryContext();assert.match(discovery,/Méthodes communautaires vérifiées \(122/);assert.ok(!discovery.includes('gsap-timeline ['));assert.match(discovery,/Bibliothèque Delio importée \(202/);assert.ok(!discovery.includes('delio-tdd ['));assert.ok(discovery.length<24000);
  const found=searchSkills({query:'GSAP timeline easing'});assert.ok(found.skills.some(skill=>skill.id.startsWith('gsap')));
  const motion=searchSkills({query:'motion design animation principles'});assert.ok(motion.skills.some(skill=>/motion/.test(skill.id)));
  const session=createSkillSession(),read=await readSkill({id:'systematic-debugging'},session);assert.match(read.content,/debug/i);assert.equal(read.provenance.origin,'https://github.com/obra/superpowers');assert.equal(read.provenance.license,'MIT');
+});
+
+test('the imported Delio library is searchable and readable without granting tools',async()=>{
+ const found=searchSkills({query:'jank CSS animation layout thrashing'});assert.ok(found.skills.some(skill=>skill.id==='60fps-animation'));
+ const session=createSkillSession();const entry=await readSkill({id:'60fps-animation'},session);
+ assert.equal(entry.provenance.origin,'Delio skills library');assert.equal(entry.provenance.license,'Delio-provided');assert.ok(entry.content.startsWith('---\nname: 60fps-animation\n'));
+ assert.ok(reviewedSkillMetadata().some(skill=>skill.id==='delio-tdd'));
+ const renamed=await readSkill({id:'delio-tdd'},createSkillSession());assert.ok(renamed.content.startsWith('---\nname: delio-tdd\n'));
+ assert.equal(reviewedSkillMetadata().length,501);
 });
 
 test('Braand adds its own campaign, motion, editing and orchestration methods and lists them in discovery',async()=>{

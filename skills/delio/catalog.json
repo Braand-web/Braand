@@ -1,0 +1,2022 @@
+[
+ {
+  "id": "60fps-animation",
+  "title": "60fps Animation",
+  "description": "This skill should be used when the user asks to \"fix janky CSS animation\", \"make animation 60fps\", \"stop layout thrashing\", \"animate width/height/top/left smoothly\", \"convert animation to transform\", \"animate box-shadow performantly\", \"animate height auto\", \"FLIP animation\", or \"why is my scroll/hover animation choppy\".",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/60fps-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "accessible-animation",
+  "title": "Accessible Animation",
+  "description": "This skill should be used when the user asks to \"respect prefers-reduced-motion\", \"honor reduced motion\", \"make my animations accessible\", \"fix vestibular / motion-sickness issues\", \"add a useReducedMotion hook\", \"gate GSAP / Framer Motion / Lenis for reduced motion\", or \"meet WCAG 2.3.3 / C39\". Provides tiered (not all-or-nothing) reduced-motion patterns in CSS and JS.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/accessible-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "ad-creative-video",
+  "title": "Ad Creative Video",
+  "description": "This skill should be used when the user asks to \"make a video ad\", \"create an animated ad\", \"build a performance/UGC-style ad\", \"batch-produce ad creative variations\", \"generate ad variants for A/B testing\", \"swap headline/offer/CTA across many ad versions\", or \"export one ad in multiple aspect ratios for Meta/TikTok/Reels\". Covers ad hook structures, hook→CTA message-match, data-driven variant generation (1 template × CSV = N ads), multi-aspect export, and platform specs.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/ad-creative-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "after-effects",
+  "title": "After Effects",
+  "description": "This skill should be used when the user asks anything about Adobe After Effects — to \"write an After Effects expression\", \"make a wiggle / loopOut / inertial bounce\", \"rig a control with a slider / null\", \"build a MOGRT / Essential Graphics template\", \"export AE to Lottie or Media Encoder\"; OR to \"export from After Effects\", \"export with transparency / an alpha channel\", \"fix a black background on export\", \"choose ProRes vs H.264\", \"which codec / what bitrate for 1080p / 4K\", \"stop H.264 disappearing from the Render Queue\"; OR when \"After Effects is slow / laggy / crashing / froze\", \"RAM preview won't play in real time\", \"AE is using all my memory / render takes forever\", \"how do I speed up After Effects\"; OR to \"organize my After Effects project\", \"relink missing footage\", \"fix broken links after moving files\", \"set a folder structure / naming conventions\", \"batch rename layers\", or \"write an ExtendScript / .jsx script\". Covers expressions & rigging, export recipes, performance triage, and project hygiene.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/after-effects",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "ai-provider-setup",
+  "title": "Ai Provider Setup",
+  "description": "Set up AI providers and models and explain free tiers.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/ai-provider-setup",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "animated-infographic",
+  "title": "Animated Infographic",
+  "description": "This skill should be used when the user asks to \"make an animated infographic\", \"create an infographic video\", \"build an infographic animation\", \"animate an explainer infographic\", \"do a sequenced reveal of icons and stats\", \"animate icons with key numbers and connectors\", or \"lay out a designed infographic that animates in sequence\". Covers infographic layout & visual hierarchy, staggered element reveals, animating icons/pictograms, key-number counters, connectors/flow, and section pacing. For heavy charting (bar chart race, charts from a CSV) use the chart-animation skill instead.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/animated-infographic",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "animated-landing-page-build",
+  "title": "Animated Landing Page Build",
+  "description": "Builds an animated landing page, previews it in chat and opens it as a site in Chrome.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/animated-landing-page-build",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "animation-principles",
+  "title": "Animation Principles",
+  "description": "This skill should be used when the user asks to \"make this animation feel natural\", \"fix motion that feels stiff/floaty/cheap\", \"my animation looks robotic\", \"choose an easing curve\", \"how do I use the Graph Editor\", \"add overshoot or bounce\", \"Easy Ease isn't enough\", \"make snappy motion\", \"pick a duration for this transition\", \"stagger a list animation\", \"sync animation to a beat\", or \"review motion for good timing\". It is the tech-agnostic foundation for deciding how something should move.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/animation-principles",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "ascii-animation",
+  "title": "Ascii Animation",
+  "description": "This skill should be used when the user asks to \"make an ASCII animation\", \"build a terminal/CLI intro or loader\", \"convert an image or video to ASCII art\", \"add an ASCII shader/post-effect to a canvas or Three.js scene\", \"create retro/hacker text-character motion\", or \"animate text characters with a brightness ramp\". Covers generative ASCII fields, image/video/3D-to-ASCII, and animated character art for both web and terminal.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/ascii-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-ask-matt",
+  "title": "Ask Matt",
+  "description": "Ask which skill or flow fits your situation. A router over the skills in this repo.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-ask-matt",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "audiogram",
+  "title": "Audiogram",
+  "description": "This skill should be used when the user asks to \"make an audiogram\", \"turn a podcast into a video\", \"create a waveform video\", \"make a podcast clip video\", \"convert audio to video\", \"animate a waveform/audio bars\", \"add a moving waveform to my voiceover\", or \"make a square/vertical clip for a podcast quote\". Covers amplitude-driven waveforms, frequency bars, synced captions, cover-art layout, a progress bar, and 1:1 / 9:16 social framing.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/audiogram",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "beat-sync-editing",
+  "title": "Beat Sync Editing",
+  "description": "This skill should be used when the user asks to \"cut to the beat\", \"fix the pacing\", \"edit this sequence\", \"sync cuts to music/BPM\", \"add a match cut / J-cut / L-cut\", \"build a speed ramp\", or \"plan a shot sequence / edit timeline\". Covers editing rhythm, transitions, retiming, and translating an edit plan to an NLE or a code timeline (Remotion/AE frames).",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/beat-sync-editing",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "bot-orchestration",
+  "title": "Bot Orchestration",
+  "description": "Create, configure, and delegate to sub-agents, and triage their failed runs.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/bot-orchestration",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "brand-motion-guidelines",
+  "title": "Brand Motion Guidelines",
+  "description": "This skill should be used when the user asks to \"write motion guidelines\", \"create a brand motion system\", \"define easing and timing tokens\", \"document our animation principles\", \"build a motion language like Slack/IBM/Klarna\", \"set up entrance/exit/transition rules\", or \"add a reduced-motion / accessibility section\". It outputs a fill-in-ready brand motion guidelines document.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/brand-motion-guidelines",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "brand-palette-rebrand",
+  "title": "Brand Palette Rebrand",
+  "description": "Swaps a brand color across theme, logo, favicon and images coherently.",
+  "category": "marketing",
+  "capability": "workspace_context",
+  "directory": "delio/library/brand-palette-rebrand",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "brand-social-asset-creation",
+  "title": "Brand Social Asset Creation",
+  "description": "Builds social-media cover and profile images from real brand assets.",
+  "category": "marketing",
+  "capability": "social_draft",
+  "directory": "delio/library/brand-social-asset-creation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "browser-ai-image-generation",
+  "title": "Browser Ai Image Generation",
+  "description": "Generate images in web AI tools or from a reference photo.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/browser-ai-image-generation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "build-and-validate-saas-prototypes",
+  "title": "Build And Validate Saas Prototypes",
+  "description": "Build, test, and publish a realistic SaaS prototype with demo data.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/build-and-validate-saas-prototypes",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "bulk-email-campaign",
+  "title": "Bulk Email Campaign",
+  "description": "Sends bulk marketing email via broadcast or Gmail BCC.",
+  "category": "marketing",
+  "capability": "campaign_plan",
+  "directory": "delio/library/bulk-email-campaign",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "caption-animation",
+  "title": "Caption Animation",
+  "description": "This skill should be used when the user asks to \"add animated captions\", \"make TikTok captions\", \"karaoke captions\", \"word-by-word subtitles\", \"auto subtitles\", \"highlight the active word\", \"burn in captions to a video\", \"sync captions to a voiceover/narration\", or \"turn an SRT/transcript into animated text\". Covers word-level timing from Whisper, per-word pop/scale-in, active-word highlight, 9:16 safe-area placement, readable type, and burn-in vs sidecar SRT/VTT.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/caption-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "chart-animation",
+  "title": "Chart Animation",
+  "description": "This skill should be used when the user asks to \"make a bar chart race\", \"turn a CSV into a video\", \"build an animated data visualization\", \"create an animated statistics video\", \"animate a chart/graph\", \"make a number counter/ticker\", \"animate a ranking over time\", or \"batch-render one chart template across many datasets\". Covers data-driven keyframing, value interpolation, rank transitions, counters, pacing, annotation, and template×data batch output.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/chart-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "check-site-api-availability",
+  "title": "Check Site Api Availability",
+  "description": "Check whether a website offers a public API or an assistant integration such as MCP.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/check-site-api-availability",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "checkout-journey-walkthrough",
+  "title": "Checkout Journey Walkthrough",
+  "description": "Walks a live checkout in the embedded browser and reports each step.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/checkout-journey-walkthrough",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "checkout-session-integration",
+  "title": "Checkout Session Integration",
+  "description": "Switches a SaaS checkout from payment links to a hosted checkout-sessions API and verifies the real client flow.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/checkout-session-integration",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-chief-of-staff",
+  "title": "Chief Of Staff",
+  "description": "Delegate the work to fresh subagents and remember what it taught you in a dated wiki, so the next session picks up the thread.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-chief-of-staff",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-claude-handoff",
+  "title": "Claude Handoff",
+  "description": "Hand the current conversation off to a fresh background agent that picks up the work immediately.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-claude-handoff",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "client-revisions",
+  "title": "Client Revisions",
+  "description": "This skill should be used when the user asks to \"stop scope creep\", \"limit revision rounds\", \"write SOW revision language\", \"the client keeps asking for changes\", \"how do I say this is out of scope\", \"translate vague feedback\", \"client said make it pop\", or \"write a change-order email\". It provides revision-cap contract language, a consolidated-feedback request, a vague-feedback translator, and a polite out-of-scope email.",
+  "category": "marketing",
+  "capability": "workspace_context",
+  "directory": "delio/library/client-revisions",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "cloudflare-production-deploy",
+  "title": "Cloudflare Production Deploy",
+  "description": "Deploys an existing project to the user's Cloudflare account and verifies what is actually served live.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/cloudflare-production-deploy",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "cloudflare-worker-access-management",
+  "title": "Cloudflare Worker Access Management",
+  "description": "Updates application administrator access and merchant account status safely.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/cloudflare-worker-access-management",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-code-review",
+  "title": "Code Review",
+  "description": "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \\\"review since X\\\".",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-code-review",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-codebase-design",
+  "title": "Codebase Design",
+  "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.",
+  "category": "creative",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-codebase-design",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "color-motion",
+  "title": "Color Motion",
+  "description": "This skill should be used when the user asks to \"build a color palette for a motion piece\", \"make a gradient background\", \"animate a color transition\", \"interpolate colors smoothly\", \"fix muddy/gray gradients\", \"convert colors to OKLCH\", \"color-grade a video for mood\", \"fix washed-out After Effects renders\", \"gamma shift\", \"Rec.709 vs sRGB\", \"colors shifted after rendering\", or \"match preview to final video\". Covers palette construction, gradients, perceptual interpolation (OKLCH/Lab), grading order, and video/render color management.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/color-motion",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "connected-account-lookup",
+  "title": "Connected Account Lookup",
+  "description": "Identify the account connected to an online service.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/connected-account-lookup",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "countdown-video",
+  "title": "Countdown Video",
+  "description": "This skill should be used when the user asks to \"make a countdown timer video\", \"create a countdown animation\", \"build a stream starting soon countdown\", \"do an event/launch/sale countdown\", \"animate a mm:ss or dd:hh:mm:ss timer\", \"add digit roll/flip transitions to a counter\", or \"loop a countdown background\". Covers frame-accurate (drift-free) timers, digit flip/roll motion, time formatting, and a configurable duration prop.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/countdown-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "creasy-studio-video-production",
+  "title": "Creasy Studio Video Production",
+  "description": "Briefs and validates promo videos delegated to Creasy Studio.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/creasy-studio-video-production",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "creasy-video-creation",
+  "title": "Creasy Video Creation",
+  "description": "Créer des vidéos de démonstration produit via Creasy.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/creasy-video-creation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "creative-brief",
+  "title": "Creative Brief",
+  "description": "This skill should be used when the user asks to \"write a creative brief\", \"build a motion brief\", \"the client doesn't know what they want\", \"turn this vague client request into a brief\", \"what questions should I ask the client\", or \"make a brief I can get sign-off on\". It turns a fuzzy client ask into a structured, sign-off-ready motion design brief and the exact clarifying questions to send back.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/creative-brief",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "deliobot-provider-config",
+  "title": "Deliobot Provider Config",
+  "description": "Add provider instances and models to Deliobot config files.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/deliobot-provider-config",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "deliobot-secure-credential-retrieval",
+  "title": "Deliobot Secure Credential Retrieval",
+  "description": "Retrieves secure-card credentials from Deliobot's local encrypted store.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/deliobot-secure-credential-retrieval",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "deployed-api-route-contract",
+  "title": "Deployed Api Route Contract",
+  "description": "Audits and fixes frontend-to-worker API route mismatches.",
+  "category": "documents",
+  "capability": "workspace_context",
+  "directory": "delio/library/deployed-api-route-contract",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "deployed-feature-implementation",
+  "title": "Deployed Feature Implementation",
+  "description": "Ships a new end-to-end feature on the deployed SaaS stack, from proposal to production verification.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/deployed-feature-implementation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "deployed-landing-display-fix",
+  "title": "Deployed Landing Display Fix",
+  "description": "Diagnoses and fixes display bugs on a deployed landing page in production.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/deployed-landing-display-fix",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "deployed-product-health-check",
+  "title": "Deployed Product Health Check",
+  "description": "Verifies a deployed product is healthy end to end and reports a status table.",
+  "category": "operations",
+  "capability": "media_proposal",
+  "directory": "delio/library/deployed-product-health-check",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "design-system-clone-reskin",
+  "title": "Design System Clone Reskin",
+  "description": "Clones a reference site's design system onto an existing web app and re-verifies every page.",
+  "category": "creative",
+  "capability": "workspace_context",
+  "directory": "delio/library/design-system-clone-reskin",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "design-system-export-package",
+  "title": "Design System Export Package",
+  "description": "Exports a project's design system into a portable package.",
+  "category": "creative",
+  "capability": "workspace_context",
+  "directory": "delio/library/design-system-export-package",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-diagnosing-bugs",
+  "title": "Diagnosing Bugs",
+  "description": "Diagnosis loop for hard bugs and performance regressions. Use when the user says \"diagnose\"/\"debug this\", or reports something broken/throwing/failing/slow.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-diagnosing-bugs",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "diagram-animation",
+  "title": "Diagram Animation",
+  "description": "This skill should be used when the user asks to \"animate this diagram\", \"build a flowchart that reveals step by step\", \"animate an architecture/sequence diagram\", \"make a chart animate in\", \"grow the bars / draw the line / count up the number\", \"show data flowing along a connector\", or \"turn a static diagram into a guided reveal\". Covers SVG, Framer Motion, D3, and Remotion.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/diagram-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "disk-space-cleanup",
+  "title": "Disk Space Cleanup",
+  "description": "Free disk space on the person's Windows machine without touching personal or sensitive files.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/disk-space-cleanup",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-domain-modeling",
+  "title": "Domain Modeling",
+  "description": "Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-domain-modeling",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "explainer-video",
+  "title": "Explainer Video",
+  "description": "This skill should be used when the user asks to \"make an explainer video\", \"turn this into a short explainer\", \"write a script and storyboard for a product video\", \"produce a how-it-works/onboarding video\", \"sync narration and captions\", or \"build a 30–90s animated explainer\". Covers script→storyboard→scene build→narration/caption sync→edit→polish.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/explainer-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "facebook-page-management",
+  "title": "Facebook Page Management",
+  "description": "Analyze and set up Facebook pages through the browser.",
+  "category": "marketing",
+  "capability": "social_draft",
+  "directory": "delio/library/facebook-page-management",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "frontend-marketing-integration",
+  "title": "Frontend Marketing Integration",
+  "description": "Adds tracking pixels, cookie banners and first-party visitor analytics to a deployed site front.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/frontend-marketing-integration",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-git-guardrails-claude-code",
+  "title": "Git Guardrails Claude Code",
+  "description": "Set up Claude Code hooks to block dangerous git commands (push, reset --hard, clean, branch -D, etc.) before they execute. Use when user wants to prevent destructive git operations, add git safety hooks, or block git push/reset in Claude Code.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-git-guardrails-claude-code",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "glassmorphism",
+  "title": "Glassmorphism",
+  "description": "This skill should be used when the user asks to \"add a glassmorphism effect\", \"frosted glass UI\", \"Apple liquid glass style\", \"frosted blur card\", \"translucent glass panel animation\", \"make a frosted nav bar\", \"build a glass modal/dialog\", \"animate a glass card on hover\", or \"add a refracting liquid-glass hero\". Covers frosted translucent panels with backdrop-filter blur, edge/specular highlights, SVG liquid-glass refraction, motion on hover/scroll/enter, and accessible reduced-transparency fallbacks.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/glassmorphism",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-grill-me",
+  "title": "Grill Me",
+  "description": "A relentless interview to sharpen a plan or design.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-grill-me",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-grill-with-docs",
+  "title": "Grill With Docs",
+  "description": "A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.",
+  "category": "documents",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-grill-with-docs",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-grilling",
+  "title": "Grilling",
+  "description": "Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-grilling",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "gsap-web",
+  "title": "Gsap Web",
+  "description": "This skill should be used when the user asks to \"build a scroll animation\", \"add ScrollTrigger\", \"pin a section while scrolling\", \"scrub an animation to scroll\", \"create a hero timeline\", \"do a horizontal scroll section\", \"split text and animate words\", \"animate a layout change with GSAP Flip\", \"sync ScrollTrigger with Lenis\", \"Lenis smooth scroll jittery\", \"ScrollTrigger markers drift\", \"ScrollTrigger pins break with Lenis/Locomotive\", or \"set up smooth scroll with GSAP pinning\". Covers GSAP timelines, ScrollTrigger, SplitText, Flip, and Lenis/Locomotive smooth-scroll sync for code-driven web motion.",
+  "category": "creative",
+  "capability": "workspace_context",
+  "directory": "delio/library/gsap-web",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-handoff",
+  "title": "Handoff",
+  "description": "Compact the current conversation into a handoff document for another agent to pick up.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-handoff",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "higgsfield-client-finder",
+  "title": "Higgsfield Client Finder",
+  "description": "Find businesses that are likely to pay for AI content, write a personal message for each one and send it from the user's Gmail. Use whenever the user wants to find clients, build a prospect list, find leads for UGC videos, product photos, motion ads, real-estate visuals, or websites, or asks \"who can I sell this to?\" Searches the user's niche, spots businesses whose listings show the exact problem the user's service fixes, collects only contacts the business itself has officially published (no personal data, no research into the people behind a business), drafts a personal message for each one and, once the user approves, sends them through the Gmail connector — no more than 50 a day, and only where cold business email is allowed.",
+  "category": "marketing",
+  "capability": "workspace_context",
+  "directory": "delio/library/higgsfield-client-finder",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "higgsfield-motion",
+  "title": "Higgsfield Motion",
+  "description": "Create premium motion ads for products and brands with the Higgsfield connector — 3D hyper-motion product videos, classic motion graphics, and full cinematic commercials up to 30 seconds. Use whenever the user wants a product motion video, a 3D product ad, hyper motion, motion design, an animated logo or brand promo, a product commercial, or \"turn this product photo into a video.\" Analyzes the product from a photo, proposes cinematic lighting setups, builds a storyboard for approval, then renders the video in Higgsfield.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/higgsfield-motion",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "higgsfield-seedance-prompt",
+  "title": "Higgsfield Seedance Prompt",
+  "description": ">",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/higgsfield-seedance-prompt",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "higgsfield-ugc",
+  "title": "Higgsfield Ugc",
+  "description": "Create UGC-style video ads for any product with the Higgsfield connector. Use whenever the user wants a UGC ad, a creator-style product video, a short vertical video ad, ad variations for testing, or says \"make an ad for my product\". Asks a few clickable questions, runs a live competitor analysis of the product's niche, combines it with a built-in library of proven short-video ad formats, writes hook-first scripts that sound like a real person, builds the actor and location as images first (Soul 2.0 faces, GPT Image 2 character sheets, Seedream 5.0 edits), then animates them in Higgsfield with Seedance 2.5.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/higgsfield-ugc",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "hyperframes-motion-video",
+  "title": "Hyperframes Motion Video",
+  "description": "Create motion design presentation videos with HyperFrames.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/hyperframes-motion-video",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "image-generation",
+  "title": "Image Generation",
+  "description": "Generate images from text prompts using connected services.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/image-generation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-implement",
+  "title": "Implement",
+  "description": "Implement a piece of work based on a spec or set of tickets.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-implement",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-implement-spec",
+  "title": "Implement Spec",
+  "description": "Implement the result of /to-spec and /to-tickets in code.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-implement-spec",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-improve-codebase-architecture",
+  "title": "Improve Codebase Architecture",
+  "description": "Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-improve-codebase-architecture",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "interactive-browser-games",
+  "title": "Interactive Browser Games",
+  "description": "Build and preview playable HTML5 and WebGL games.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/interactive-browser-games",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "isometric-animation",
+  "title": "Isometric Animation",
+  "description": "This skill should be used when the user asks to \"make an isometric animation\", \"build a 2.5D isometric scene\", \"create an isometric infographic\", \"animate an exploded diagram\", \"do an isometric city/stack build\", \"show stacked layers in iso\", \"extrude blocks with depth\", or \"add a gentle camera drift to an iso scene\". Covers CSS 3D transforms, SVG iso planes, and Three.js OrthographicCamera for true 3D iso — no build step.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/isometric-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "kinetic-typography",
+  "title": "Kinetic Typography",
+  "description": "This skill should be used when the user asks to \"animate a headline\", \"make a kinetic typography video\", \"do a split-text reveal\", \"stagger text by character/word/line\", \"make a lyric or caption video\", \"animate a variable font weight\", \"put text on a path\", or \"create an animated title card\". Covers reveal techniques in CSS, GSAP SplitText, Framer Motion, and Remotion.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/kinetic-typography",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "landing-page-implementation",
+  "title": "Landing Page Implementation",
+  "description": "Créer et vérifier des landing pages de conversion pour Braand.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/landing-page-implementation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "launch-video",
+  "title": "Launch Video",
+  "description": "This skill should be used when the user asks to \"make a launch video\", \"create a product hype/sizzle film\", \"build a teaser/trailer for a drop\", \"do a reveal montage with an end-card CTA\", \"cut a hero video to the beat\", or \"export a launch film in 16:9/9:16/1:1\". Covers the hook→tease→reveal→feature-montage→end-card arc and multi-aspect export.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/launch-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "local-llm-installation",
+  "title": "Local Llm Installation",
+  "description": "Install and recommend free local AI models via Ollama on Windows.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/local-llm-installation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "locate-project-github-repo",
+  "title": "Locate Project Github Repo",
+  "description": "Finds a project's GitHub repo, clones it and confirms its identity.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/locate-project-github-repo",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "logo-animation",
+  "title": "Logo Animation",
+  "description": "This skill should be used when the user asks to \"animate our logo\", \"make a logo intro/stinger\", \"build a brand reveal\", \"create an app splash animation\", \"loop a loader logo\", \"draw on our SVG mark\", \"morph an icon into the wordmark\", or \"sync the logo to a sound-logo\". Covers web (SVG/Lottie), video, and app-splash delivery.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/logo-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-loop-me",
+  "title": "Loop Me",
+  "description": "Grill me about specs for the workflows I want to build, within this workspace.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-loop-me",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "lottie-animation",
+  "title": "Lottie Animation",
+  "description": "This skill should be used when the user asks to \"add a Lottie animation\", \"play a .lottie or .json animation\", \"integrate a Bodymovin/After Effects animation on web or mobile\", \"control Lottie playback / segments\", \"make a scroll-driven Lottie\", \"recolor a Lottie at runtime\", or \"export an AE animation to Lottie\". Covers dotLottie/lottie-web integration, playback control, interactivity, theming, and the AE export checklist.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/lottie-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "lower-thirds",
+  "title": "Lower Thirds",
+  "description": "Make animated lower thirds and other broadcast overlays (name straps, corner bugs, subscribe reminders, scripture or song titles) as transparent video files, drawn frame by frame in JavaScript on a canvas and rendered to WebM with alpha for OBS and browsers, or ProRes 4444 for Premiere Pro, DaVinci Resolve and Final Cut. Use when someone wants a lower third, a name title, a chyron, a stream overlay, a corner bug, or any graphic with a transparent background to lay over their own footage or livestream.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/lower-thirds",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "mcp-agent-payment-integration",
+  "title": "Mcp Agent Payment Integration",
+  "description": "Plans safe AI-agent MCP access to a payments platform.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/mcp-agent-payment-integration",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "media-file-organization",
+  "title": "Media File Organization",
+  "description": "Sort movies and episodes on a drive so alphabetical order matches watch order, and report missing episodes.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/media-file-organization",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "merchant-kyc-review-operations",
+  "title": "Merchant Kyc Review Operations",
+  "description": "Reviews merchant KYC dossiers in production — request corrections or approve as the admin panel would.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/merchant-kyc-review-operations",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "meta-ads-account-management",
+  "title": "Meta Ads Account Management",
+  "description": "Manages Meta Ads accounts via Composio: connections, campaigns, balances, billing.",
+  "category": "marketing",
+  "capability": "campaign_plan",
+  "directory": "delio/library/meta-ads-account-management",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "meta-ads-management",
+  "title": "Meta Ads Management",
+  "description": "Reads and manages Meta Ads accounts through Composio.",
+  "category": "marketing",
+  "capability": "campaign_plan",
+  "directory": "delio/library/meta-ads-management",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "micro-interaction",
+  "title": "Micro Interaction",
+  "description": "This skill should be used when the user asks to \"add a hover/press effect\", \"animate a toggle or switch\", \"build an animated like button\", \"make a toast/snackbar slide in\", \"animate a drawer or modal\", \"animate list reordering or add/remove\", \"do a shared-element layout transition\", or \"polish UI feedback\". Covers UI motion with Framer Motion (motion/react) and modern CSS.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/micro-interaction",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-migrate-to-shoehorn",
+  "title": "Migrate To Shoehorn",
+  "description": "Migrate test files from `as` type assertions to @total-typescript/shoehorn. Use when user mentions shoehorn, wants to replace `as` in tests, or needs partial test data.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-migrate-to-shoehorn",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "motion-art-direction",
+  "title": "Motion Art Direction",
+  "description": "This skill should be used when the user asks to \"direct a motion graphics video\", \"do creative/art direction for a video\", \"define a motion language\", \"set the tone and pacing\", \"make the animation feel consistent\", \"decide what to animate (and what not to)\", \"turn a brief/brand into motion choices\", or needs the senior creative judgment that sits above specific techniques (gsap/lottie/shader). Covers motion language, tone & energy, pacing/rhythm, motion hierarchy, restraint, and cross-shot consistency.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/motion-art-direction",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "motion-background",
+  "title": "Motion Background",
+  "description": "This skill should be used when the user asks to \"add an animated background\", \"build a mesh/gradient background\", \"make an aurora/shader background\", \"add constellation/particle background\", \"animated hero background\", or \"a subtle looping background behind content\". Covers CSS mesh gradients, GLSL shader gradients (Three.js), canvas particle constellations, seamless loops, and reduced-motion/performance handling — fully self-contained.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/motion-background",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-motion-design",
+  "title": "Motion Design",
+  "description": ">",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/delio-motion-design",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "motion-design-explainer-video",
+  "title": "Motion Design Explainer Video",
+  "description": "Create motion design explainer videos using hyperframes.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/motion-design-explainer-video",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "motion-design-promo-video",
+  "title": "Motion Design Promo Video",
+  "description": "Builds high-end motion design promo videos with voice-over and subtitles.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/motion-design-promo-video",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "motion-design-video-production",
+  "title": "Motion Design Video Production",
+  "description": "Produces a motion design video matching a supplied reference clip.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/motion-design-video-production",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "motion-pricing",
+  "title": "Motion Pricing",
+  "description": "This skill should be used when the user asks to \"quote a motion project\", \"estimate this animation job\", \"how much should I charge for this video\", \"what's my day rate\", \"build a quote\", \"price a 30-second explainer\", or \"is this estimate fair\". It explains motion-design pricing models, the day-rate math, the cost drivers, and outputs a line-itemed quote with a worked example.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/motion-pricing",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "network-bandwidth-cleanup",
+  "title": "Network Bandwidth Cleanup",
+  "description": "Stop bandwidth-hogging apps on Windows, keeping Delio.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/network-bandwidth-cleanup",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "npm-tool-installation",
+  "title": "Npm Tool Installation",
+  "description": "Install npm CLI tools globally on the person's Windows machine and verify them.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/npm-tool-installation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "page-transition-animation",
+  "title": "Page Transition Animation",
+  "description": "This skill should be used when the user asks to \"animate page or route transitions\", \"add a page transition or crossfade between views\", \"animate route changes in Next.js App Router\", \"use the View Transitions API\", \"AnimatePresence exit doesn't fire on navigation\", or \"Framer Motion exit animation not working / exit animation before unmount in Next.js\". Covers enter/exit page-transition animation with the View Transitions API and Framer Motion, for Next.js App Router and general SPA routing.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/page-transition-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "payment-capability-audit",
+  "title": "Payment Capability Audit",
+  "description": "Audits payment features against code and production state.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/payment-capability-audit",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "payment-provider-checkout-integration",
+  "title": "Payment Provider Checkout Integration",
+  "description": "Wires a hosted payment provider into a Supabase checkout.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/payment-provider-checkout-integration",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "payment-provider-fees-research",
+  "title": "Payment Provider Fees Research",
+  "description": "Researches a payment provider's fees and limits from official sources and reports comparison tables.",
+  "category": "operations",
+  "capability": "research",
+  "directory": "delio/library/payment-provider-fees-research",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "payment-sales-page",
+  "title": "Payment Sales Page",
+  "description": "Builds and tests a conversion sales page with SasPay checkout on a Cloudflare Worker.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/payment-sales-page",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "payment-tunnel-diagnosis",
+  "title": "Payment Tunnel Diagnosis",
+  "description": "Tests and diagnoses the live payment tunnel of a deployed app.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/payment-tunnel-diagnosis",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "pdf-deliverables",
+  "title": "Pdf Deliverables",
+  "description": "Generate and verify downloadable PDF documents.",
+  "category": "documents",
+  "capability": "document_content_only",
+  "directory": "delio/library/pdf-deliverables",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "perfect-docs",
+  "title": "Perfect Docs",
+  "description": "The target state for a library's documentation site: quick starts, Learn, Guides and Reference, one home per fact, concepts taught in learning-graph order, every code example checked against the source, every export covered, rigorous cross-links, redirects for every moved URL. Use when writing, restructuring or auditing a docs site, deciding where a piece of documentation belongs, or adding a check that keeps docs true to the code.",
+  "category": "documents",
+  "capability": "workspace_context",
+  "directory": "delio/library/perfect-docs",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "photo-slideshow",
+  "title": "Photo Slideshow",
+  "description": "This skill should be used when the user asks to \"make a photo slideshow\", \"turn photos into a video\", \"create a photo montage video\", \"make a picture slideshow with music\", \"build a memories/recap video from photos\", \"add Ken Burns pan/zoom to photos\", \"sync slide changes to the music beat\", or \"render a video from a folder of images\". Covers per-photo Ken Burns motion, transitions, beat-synced timing, mixed aspect-ratio handling, captions/dates, intro/outro cards, and templating a photo folder into a finished video.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/photo-slideshow",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-pr",
+  "title": "Pr",
+  "description": "Use when writing a PR body.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-pr",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "practical-income-guides",
+  "title": "Practical Income Guides",
+  "description": "Create actionable guides for earning income.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/practical-income-guides",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "presentation-video",
+  "title": "Presentation Video",
+  "description": "This skill should be used when the user asks to \"make an animated presentation\", \"turn a pitch deck into a video\", \"convert slides/a deck to video\", \"make a presentation video\", \"build a deck video\", \"narrate a slide deck as a video\", or \"auto-advance slides synced to a voiceover\". Covers rebuilding slides as motion graphics with staggered build reveals, slide-to-slide transitions, and timing locked to per-slide narration.",
+  "category": "documents",
+  "capability": "media_proposal",
+  "directory": "delio/library/presentation-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "product-capability-qa",
+  "title": "Product Capability Qa",
+  "description": "Answers how-does-the-product-work questions from verified code and production state.",
+  "category": "operations",
+  "capability": "media_proposal",
+  "directory": "delio/library/product-capability-qa",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "product-image-generation",
+  "title": "Product Image Generation",
+  "description": "Produces a product image or brand visual as a delivered PNG.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/product-image-generation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "promo-video",
+  "title": "Promo Video",
+  "description": "This skill should be used when the user asks to \"make a sale video\", \"create a promo video\", \"build a discount/percentage-off reveal\", \"animate a was→now price with a strike-through\", \"do a Black Friday / flash-sale / clearance video\", \"make a promo-code reveal with a countdown\", or \"batch a promo template across many products\". Covers the offer-announcement arc — discount reveal, price strike-through, promo code, urgency, product shot, CTA — and product+offer data → many videos.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/promo-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-prototype",
+  "title": "Prototype",
+  "description": "Build a throwaway prototype to answer a design question. Use when the user wants to sanity-check whether a state model or logic feels right, or explore what a UI should look like.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-prototype",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "pwa-installable-web-app",
+  "title": "Pwa Installable Web App",
+  "description": "Turns a deployed site into an installable PWA with manifest, service worker and icons.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/pwa-installable-web-app",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "react-site-speed-optimization",
+  "title": "React Site Speed Optimization",
+  "description": "Diagnoses and fixes slow loading of a deployed React site.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/react-site-speed-optimization",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "react-web-app-prototype",
+  "title": "React Web App Prototype",
+  "description": "Builds and verifies a multi-page React/Vite web app prototype in the task workspace.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/react-web-app-prototype",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "rebuild-ui-design-system",
+  "title": "Rebuild Ui Design System",
+  "description": "Rebuilds UI design system and page layouts from references.",
+  "category": "creative",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/rebuild-ui-design-system",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "remotion-video",
+  "title": "Remotion Video",
+  "description": "This skill should be used when the user asks to \"make a video with Remotion\", \"create a programmatic/data-driven video in React\", \"render an MP4/GIF from code\", \"animate with useCurrentFrame/interpolate/spring\", \"sync video to audio/beats\", or \"render a templated video per record headlessly\". Covers building React compositions and rendering them via CLI or @remotion/renderer.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/remotion-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-research",
+  "title": "Research",
+  "description": "Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.",
+  "category": "operations",
+  "capability": "research",
+  "directory": "delio/library/delio-research",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-retro",
+  "title": "Retro",
+  "description": "Conduct a retrospective on a coding session.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-retro",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-scaffold-exercises",
+  "title": "Scaffold Exercises",
+  "description": "Create exercise directory structures with sections, problems, solutions, and explainers that pass linting. Use when user wants to scaffold exercises, create exercise stubs, or set up a new course section.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-scaffold-exercises",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "screen-recording-tutorial-video",
+  "title": "Screen Recording Tutorial Video",
+  "description": "Builds a dynamic YouTube tutorial video from a screen recording.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/screen-recording-tutorial-video",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "screen-recording-video-montage",
+  "title": "Screen Recording Video Montage",
+  "description": "Turn screen recordings into a polished short montage.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/screen-recording-video-montage",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "screen-recording-voiceover-montage",
+  "title": "Screen Recording Voiceover Montage",
+  "description": "Edit screen recordings to a voiceover with variable speed.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/screen-recording-voiceover-montage",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "secure-mcp-connection",
+  "title": "Secure Mcp Connection",
+  "description": "Connect MCP services with secret URLs safely.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/secure-mcp-connection",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "security-audit-hardening",
+  "title": "Security Audit Hardening",
+  "description": "Audits a deployed product's security and applies the fixes in production safely.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/security-audit-hardening",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "seo-optimize-react-app",
+  "title": "Seo Optimize React App",
+  "description": "Full SEO pass on a deployed React/Vite site.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/seo-optimize-react-app",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-setup-matt-pocock-skills",
+  "title": "Setup Matt Pocock Skills",
+  "description": "Configure this repo for the engineering skills: set up its issue tracker, triage label vocabulary, and domain doc layout. Run once before first use of the other engineering skills.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-setup-matt-pocock-skills",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-setup-pre-commit",
+  "title": "Setup Pre Commit",
+  "description": "Set up Husky pre-commit hooks with lint-staged (Prettier), type checking, and tests in the current repo. Use when user wants to add pre-commit hooks, set up Husky, configure lint-staged, or add commit-time formatting/typechecking/testing.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-setup-pre-commit",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-setup-ts-deep-modules",
+  "title": "Setup Ts Deep Modules",
+  "description": "Wire dependency-cruiser into a TypeScript repo so each package is a deep module, with implementation hidden in subfolders and reachable only through its entry-point files. User-invoked.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-setup-ts-deep-modules",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "short-form-video",
+  "title": "Short Form Video",
+  "description": "This skill should be used when the user asks to \"make a Reels/TikTok/YouTube Shorts video\", \"build a short-form video template\", \"write a hook for a short\", \"edit for retention\", \"add pattern interrupts\", \"make a video loop\", \"fix the first 3 seconds\", \"pace cuts for a vertical video\", or \"set up 9:16 safe areas\". Covers the hook→retention→loop grammar of vertical short-form (distinct from a launch hype film).",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/short-form-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "short-video-montage",
+  "title": "Short Video Montage",
+  "description": "Create short video edits: motion design and sound effects.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/short-video-montage",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "shot-composition",
+  "title": "Shot Composition",
+  "description": "This skill should be used when the user asks to \"compose a frame\", \"set up a grid\", \"plan shot composition\", \"place the focal point\", \"decide where elements enter and exit\", \"add a parallax/camera move\", \"adapt a layout for 16:9 / 9:16 / 1:1\", or \"keep content inside safe areas\". Covers grids, safe areas, focal hierarchy, and 2D/3D camera framing.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/shot-composition",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "site-indexing-search-console",
+  "title": "Site Indexing Search Console",
+  "description": "Checks a site's search indexing and submits it via Search Console.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/site-indexing-search-console",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "skill-pack-install",
+  "title": "Skill Pack Install",
+  "description": "Installs external skill packs from GitHub repos into the workspace.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/skill-pack-install",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-software-factory",
+  "title": "Software Factory",
+  "description": "Shared language for designing a software factory: the tasks it runs and the services it plugs into.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-software-factory",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "stick-blanc",
+  "title": "Stick Blanc",
+  "description": "Crée des vidéos « stick blanc » (personnages bonhommes à tête ronde blanche, décors dessinés, voix off française, sous-titres animés) en format Short/TikTok 9:16 ou YouTube 16:9. À utiliser quand l'utilisateur dit « nouvelle vidéo », « vidéo stick », « suite de la vidéo », « reprends », « nouvelle chaîne », ou demande une vidéo faceless animée en français.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/stick-blanc",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "stick-blanc-video-production",
+  "title": "Stick Blanc Video Production",
+  "description": "Plans and starts new videos for an existing Stick Blanc channel.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/stick-blanc-video-production",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "stick-blanc-video-workflow",
+  "title": "Stick Blanc Video Workflow",
+  "description": "Produces a new stick-blanc video for an existing channel, from status check to script approval, then voice and render.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/stick-blanc-video-workflow",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-auth-audit",
+  "title": "Supabase Auth Audit",
+  "description": "Audits authentication end to end on a deployed Supabase app.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-auth-audit",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-auth-troubleshooting",
+  "title": "Supabase Auth Troubleshooting",
+  "description": "Fixes Supabase signup, login and email confirmation failures.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-auth-troubleshooting",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-edge-function-deploy",
+  "title": "Supabase Edge Function Deploy",
+  "description": "Deploys Supabase edge functions, CLI or management API.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-edge-function-deploy",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-product-content-update",
+  "title": "Supabase Product Content Update",
+  "description": "Updates a product's visual, price and description on the Supabase shop.",
+  "category": "operations",
+  "capability": "media_proposal",
+  "directory": "delio/library/supabase-product-content-update",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-product-pdf-update",
+  "title": "Supabase Product Pdf Update",
+  "description": "Regenerates and republishes a product's downloadable PDF.",
+  "category": "documents",
+  "capability": "media_proposal",
+  "directory": "delio/library/supabase-product-pdf-update",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-production-migrations",
+  "title": "Supabase Production Migrations",
+  "description": "Applies missing Supabase migrations to a live production database via the pooler.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-production-migrations",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-production-schema-update",
+  "title": "Supabase Production Schema Update",
+  "description": "Applies pending or missing schema changes to a live Supabase production database.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-production-schema-update",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-project-migration",
+  "title": "Supabase Project Migration",
+  "description": "Migrates a Supabase project to a new one — schema, data, storage, functions and frontend.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-project-migration",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-schema-drift-repair",
+  "title": "Supabase Schema Drift Repair",
+  "description": "Diagnoses and repairs production Supabase schema drift behind database errors.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-schema-drift-repair",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-security-audit",
+  "title": "Supabase Security Audit",
+  "description": "Finds and proves security holes in a deployed Supabase app.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-security-audit",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "supabase-user-auth-troubleshoot",
+  "title": "Supabase User Auth Troubleshoot",
+  "description": "Diagnoses and fixes user login failures on a Supabase app.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/supabase-user-auth-troubleshoot",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "svg-animation",
+  "title": "Svg Animation",
+  "description": "This skill should be used when the user asks to \"animate an SVG\", \"make a line draw itself on\", \"do a stroke draw-on / signature animation\", \"morph one shape into another\", \"move an element along a path\", \"animate an icon/logo\", or \"animate an SVG gradient or filter\". Covers stroke-dashoffset draw-on, path morphing, motion-along-path, and animated icons/gradients/filters via CSS, SMIL, and GSAP.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/svg-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "taaft-tool-discovery",
+  "title": "Taaft Tool Discovery",
+  "description": "Find and evaluate free AI tools on TAAFT, then put one to work in the browser.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/taaft-tool-discovery",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "talking-head-b-roll",
+  "title": "Talking Head B Roll",
+  "description": "Add b-roll motion graphics to a talking-head video. Transcribes the recording with word timings, decides line by line when the speaker is shown, when a graphic is laid over them and when a full-frame graphic covers them, draws each graphic from what is actually said (numbers, comparisons, steps, key words) in JavaScript on a canvas, and renders the finished MP4 with the original sound, plus the b-roll alone with alpha for an editor. Use when someone has a recording of a person talking to camera (a talking head, a spoken explainer, a course lesson, an ad read, a podcast clip) and wants it more engaging to watch, wants b-roll, or wants motion graphics added to it.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/talking-head-b-roll",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "targeted-ui-edits",
+  "title": "Targeted Ui Edits",
+  "description": "Applies small targeted UI changes to a deployed React site.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/targeted-ui-edits",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-tdd",
+  "title": "Tdd",
+  "description": "Test-driven development. Use when the user wants to build features or fix bugs test-first, mentions \"red-green-refactor\", or wants integration tests.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-tdd",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-teach",
+  "title": "Teach",
+  "description": "Teach the user a new skill or concept, within this workspace.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-teach",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "testimonial-video",
+  "title": "Testimonial Video",
+  "description": "This skill should be used when the user asks to \"make an animated testimonial\", \"create a quote video\", \"build a review video\", \"turn a customer testimonial into a graphic\", \"animate a customer review\", \"make a social proof video\", \"add an animated star rating\", or \"turn a list of reviews into videos\". Covers quote typography, staggered line reveals, kinetic emphasis on key phrases, animated star ratings, the author block (name/role/avatar/company), and templating one card across many quotes.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/testimonial-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-to-questionnaire",
+  "title": "To Questionnaire",
+  "description": "Turn a decision you can't fully answer into a questionnaire for someone else to fill in.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-to-questionnaire",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-to-spec",
+  "title": "To Spec",
+  "description": "Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-to-spec",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-to-tickets",
+  "title": "To Tickets",
+  "description": "Break a plan, spec, or the current conversation into a set of tracer-bullet tickets, each declaring its blocking edges, published to the configured tracker (edges as text in one file per ticket locally, or native blocking links on a real tracker).",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-to-tickets",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "traffic-analytics-reporting",
+  "title": "Traffic Analytics Reporting",
+  "description": "Reports site and video traffic from Cloudflare and YouTube.",
+  "category": "operations",
+  "capability": "provided_data_analysis",
+  "directory": "delio/library/traffic-analytics-reporting",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "transactional-email-delivery",
+  "title": "Transactional Email Delivery",
+  "description": "Fixes transactional email sending — SMTP, sender domains, limits.",
+  "category": "marketing",
+  "capability": "workspace_context",
+  "directory": "delio/library/transactional-email-delivery",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-triage",
+  "title": "Triage",
+  "description": "Move issues and external PRs through a state machine of triage roles, categorise, verify, grill if needed, and write agent-ready briefs.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-triage",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "ui-ux-audit-fix",
+  "title": "Ui Ux Audit Fix",
+  "description": "Audits a product's UI/UX pages and applies the design fixes.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/ui-ux-audit-fix",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "ui-ux-journey-audit",
+  "title": "Ui Ux Journey Audit",
+  "description": "Audits UI, UX and user journey on a live deployed site.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/ui-ux-journey-audit",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "upwork-account-management",
+  "title": "Upwork Account Management",
+  "description": "Check Upwork access and account status, and manage Connects and proposals.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/upwork-account-management",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "validate-and-launch-saas-landing-pages",
+  "title": "Validate And Launch Saas Landing Pages",
+  "description": "Build and validate a SaaS landing page with domain research and customer interviews.",
+  "category": "marketing",
+  "capability": "campaign_plan",
+  "directory": "delio/library/validate-and-launch-saas-landing-pages",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "vendor-order-notifications",
+  "title": "Vendor Order Notifications",
+  "description": "Implements per-vendor order notifications with bell, email and preferences.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/vendor-order-notifications",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "vendor-product-setting",
+  "title": "Vendor Product Setting",
+  "description": "Adds a vendor-controllable per-product setting end to end on the Supabase shop, and attaches products to vendor accounts.",
+  "category": "operations",
+  "capability": "media_proposal",
+  "directory": "delio/library/vendor-product-setting",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "verify-live-site-in-browser",
+  "title": "Verify Live Site In Browser",
+  "description": "Verifies a deployed site's pages and flows in the live browser.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/verify-live-site-in-browser",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "video-ad-angle-ideation",
+  "title": "Video Ad Angle Ideation",
+  "description": "Proposes ranked marketing angles for a new promo video before any production.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/video-ad-angle-ideation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "video-delivery-specs",
+  "title": "Video Delivery Specs",
+  "description": "This skill should be used when the user asks \"what are the specs for Instagram Reels / TikTok / YouTube / broadcast\", \"export settings for social\", \"what aspect ratio and bitrate\", \"how do I repurpose 16:9 to 9:16\", \"safe area / title-safe for vertical\", \"pre-delivery checklist\", or \"collect files for handover\". It outputs per-platform spec sheets, a cutdown matrix, captioning/accessibility notes, and a QC + collect-files checklist.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/video-delivery-specs",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "video-generation",
+  "title": "Video Generation",
+  "description": "Generate short videos from text or animate still images.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/video-generation",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "video-render-qc",
+  "title": "Video Render Qc",
+  "description": "Renders and QC-checks generated promo videos on Windows.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/video-render-qc",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-wait-what",
+  "title": "Wait What",
+  "description": "Stop. That last message did not land: re-pitch it.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-wait-what",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-wayfinder",
+  "title": "Wayfinder",
+  "description": "Plan a huge chunk of work (more than one agent session can hold) as a shared map of decision tickets on your issue tracker, and resolve them one at a time until the way to the destination is clear.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-wayfinder",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "web-page-design",
+  "title": "Web Page Design",
+  "description": "Design single-file HTML landing pages and small web tools.",
+  "category": "creative",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/web-page-design",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "website-seo-speed-optimization",
+  "title": "Website Seo Speed Optimization",
+  "description": "Runs a deep SEO and page-speed pass on a deployed site.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/website-seo-speed-optimization",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "whatsapp-connection",
+  "title": "Whatsapp Connection",
+  "description": "Connecter et vérifier WhatsApp dans le navigateur ou via une intégration officielle.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/whatsapp-connection",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "whatsapp-conversations",
+  "title": "Whatsapp Conversations",
+  "description": "Envoyer et analyser des échanges WhatsApp.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/whatsapp-conversations",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "whiteboard-animation",
+  "title": "Whiteboard Animation",
+  "description": "This skill should be used when the user asks to \"make a whiteboard animation\", \"draw-on explainer\", \"VideoScribe style\", \"hand-drawn explainer video\", \"animate a sketch being drawn\", \"do a doodle/scribe video\", \"show a hand drawing the illustration\", or \"animate handwriting appearing on a whiteboard\". Covers SVG stroke draw-on, a marker hand that follows the path tip, staggered reveal, erase/wipe transitions, and narrated export.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/whiteboard-animation",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-wizard",
+  "title": "Wizard",
+  "description": "Generate an interactive bash wizard that walks a human through steps only they can perform. Use when provisioning infrastructure, setting up credentials or CI secrets, walking an unfamiliar third-party dashboard, or running a one-off migration or cutover. Don't invoke this for steps the agent can perform itself.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/library/delio-wizard",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "wrapped-video",
+  "title": "Wrapped Video",
+  "description": "This skill should be used when the user asks to \"make a Spotify Wrapped style video\", \"build a year in review / year-in-review video\", \"create a personalized data video\", \"generate a recap video\", \"build a wrapped video generator\", \"turn a data table into shareable videos\", or \"make per-user stat videos\". Covers the data row → one shareable video pattern, the Wrapped scene grammar (big-number reveals, top-X lists, superlatives), animated data counters, vertical 9:16 framing, and batch-rendering many personalized videos from one template.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/library/wrapped-video",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "delio-writing-beats",
+  "title": "Writing Beats",
+  "description": "Writing, exploit; assemble raw material into a journey of beats, grounding each term before a beat leans on it.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/delio-writing-beats",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-writing-for-agents",
+  "title": "Writing For Agents",
+  "description": "Writing documents for agents. Use when creating or editing skills, or modifying AGENTS.md or CLAUDE.md.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/delio-writing-for-agents",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-writing-fragments",
+  "title": "Writing Fragments",
+  "description": "Writing, explore: mine raw fragments, no structure yet.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/delio-writing-fragments",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-writing-shape",
+  "title": "Writing Shape",
+  "description": "Writing, exploit: shape raw material into an article, paragraph by paragraph.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/library/delio-writing-shape",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "youtube-channel-management",
+  "title": "Youtube Channel Management",
+  "description": "Manage connected YouTube channels and inspect channel or Studio data.",
+  "category": "marketing",
+  "capability": "workspace_context",
+  "directory": "delio/library/youtube-channel-management",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "youtube-comment-outreach",
+  "title": "Youtube Comment Outreach",
+  "description": "Finds YouTube comments and drafts product-promoting replies.",
+  "category": "marketing",
+  "capability": "campaign_plan",
+  "directory": "delio/library/youtube-comment-outreach",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "youtube-explainer-script",
+  "title": "Youtube Explainer Script",
+  "description": "Write timed voiceover scripts for YouTube explainer videos.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/youtube-explainer-script",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "youtube-intro-outro",
+  "title": "Youtube Intro Outro",
+  "description": "This skill should be used when the user asks to \"make a YouTube intro\", \"create a channel intro\", \"build a logo sting/bumper\", \"design an outro / end screen / end card\", \"add subscribe and next-video cards\", \"make an intro animation\", \"build a reusable intro template\", or \"sync the logo reveal to an audio sting\". Covers the 3-5s branded intro, the last-20s end-screen outro inside YouTube's element safe zones, timing conventions, audio-sting sync, and a swap-the-brand template.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/youtube-intro-outro",
+  "license": "Delio-provided",
+  "version": "0.1.0"
+ },
+ {
+  "id": "youtube-thumbnail-composition",
+  "title": "Youtube Thumbnail Composition",
+  "description": "Builds YouTube thumbnails from real video frames.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/youtube-thumbnail-composition",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "youtube-video-metadata-pack",
+  "title": "Youtube Video Metadata Pack",
+  "description": "Writes YouTube title, description, chapters, tags and hashtags.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/youtube-video-metadata-pack",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "youtube-video-publishing",
+  "title": "Youtube Video Publishing",
+  "description": "Publish videos and thumbnails to a YouTube channel.",
+  "category": "marketing",
+  "capability": "media_proposal",
+  "directory": "delio/library/youtube-video-publishing",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "animation-vocabulary",
+  "title": "Animation Vocabulary",
+  "description": "Reverse-lookup glossary that turns a vague description of a web animation or motion effect into its exact term (\"the bouncy thing when a popover opens\" → Pop in; \"the iOS rubber-band scroll\" → Rubber-banding). Use when the user asks \"what's it called when…\", or describes a motion effect without knowing its name and wants the right word to prompt an AI or designer with. For naming an effect, not designing or building one.",
+  "category": "creative",
+  "capability": "media_proposal",
+  "directory": "delio/imported/animation-vocabulary",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "apple-design",
+  "title": "Apple Design",
+  "description": ">",
+  "category": "creative",
+  "capability": "workspace_context",
+  "directory": "delio/imported/apple-design",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "hatch-pet",
+  "title": "Hatch Pet",
+  "description": "Create, repair, validate, visually QA, and package Codex-compatible v2 animated pets from character art, generated images, company or prospect brand cues, or visual references. Use for any new Codex pet, custom mascot, non-pixel pet style, brand-inspired pet, existing-pet repair, or 8x11 spritesheet workflow requiring all 9 standard animation rows, 16 look directions, deterministic assembly, QA artifacts, and spriteVersionNumber 2 packaging.",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/imported/hatch-pet",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "impeccable",
+  "title": "Impeccable",
+  "description": "Use when the user wants to design, redesign, shape, critique, audit, polish, clarify, distill, harden, optimize, adapt, animate, colorize, extract, or otherwise improve a frontend interface. Covers websites, landing pages, dashboards, product UI, app shells, components, forms, settings, onboarding, and empty states. Handles UX review, visual hierarchy, information architecture, cognitive load, accessibility, performance, responsive behavior, theming, anti-patterns, typography, fonts, spacing, layout, alignment, color, motion, micro-interactions, UX copy, error states, edge cases, i18n, and reusable design systems or tokens. Also use for bland designs that need to become bolder or more delightful, loud designs that should become quieter, live browser iteration on UI elements, or ambitious visual effects that should feel technically extraordinary. Not for backend-only or non-UI tasks.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/imported/impeccable",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "landing-page-design",
+  "title": "Landing Page Design",
+  "description": "Complete system for building high converting landing pages: intake questions, page structure, layout selection, conversion copywriting, SEO, plus strict visual rules for typography, spacing, corner radius, backgrounds, hero layout, icons, and motion. Use this skill whenever building, editing, styling, reviewing, or writing copy for ANY landing page, marketing site, web UI, page section, component, or prototype, even when the user does not mention design, conversion, tokens, or a design system. Always consult it before choosing page sections, headlines, CTAs, fonts, font sizes, spacing values, border radii, background colors, icons, or transitions.",
+  "category": "marketing",
+  "capability": "text_and_page_draft",
+  "directory": "delio/imported/landing-page-design",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "pr-lens",
+  "title": "Pr Lens",
+  "description": "WHAT: Draws a code change or part of a codebase as an animated architecture or data-flow diagram, on its own or in a pull request. WHEN: asked to diagram, visualise or explain a change or a system, or when a pull request should carry a diagram. KEYWORDS: PR Lens, diagram, architecture, data flow, visualise, visualize, pull request",
+  "category": "operations",
+  "capability": "workspace_context",
+  "directory": "delio/imported/pr-lens",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "rea-changelog-update",
+  "title": "Rea Changelog Update",
+  "description": "Prepare or rewrite REA release changelogs and GitHub release notes from pinned Git history, with verified contributor thanks and Release Please synchronization.",
+  "category": "documents",
+  "capability": "workspace_context",
+  "directory": "delio/imported/rea-changelog-update",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "rea-tool-design",
+  "title": "Rea Tool Design",
+  "description": "Design or change REA investigation tools, CLI/MCP contracts, provider capabilities, and Evidence semantics.",
+  "category": "creative",
+  "capability": "workspace_context",
+  "directory": "delio/imported/rea-tool-design",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "reverse-engineer-anything",
+  "title": "Reverse Engineer Anything",
+  "description": "Reverse engineer native, managed, Electron/JavaScript, packaged, firmware, and browser targets with REA. Use shipped-artifact or requested runtime evidence to explain features, compare versions, decompile code, or guide a reconstruction. Skip REA for ordinary source-repository architecture analysis.",
+  "category": "operations",
+  "capability": "research",
+  "directory": "delio/imported/reverse-engineer-anything",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ },
+ {
+  "id": "delio-ui-ux-pro-max",
+  "title": "Ui Ux Pro Max",
+  "description": "UI/UX design intelligence for web, mobile, and desktop. This skill should be used when designing, building, reviewing, or fixing interfaces, including pages, components, design systems, accessibility, interaction, responsive layout, typography, color, charts, and stack-specific UI implementation. Searchable local data: 79 searchable styles (50 active), 192 product palettes and reasoning profiles, 74 font pairings, 119 UX guidelines, 105 icons, 17 GSAP presets, 25 chart types, and 22 stacks.",
+  "category": "operations",
+  "capability": "text_and_page_draft",
+  "directory": "delio/imported/delio-ui-ux-pro-max",
+  "license": "Delio-provided",
+  "version": "1.0.0"
+ }
+]

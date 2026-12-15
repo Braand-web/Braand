@@ -23,6 +23,10 @@ const socialManifest=JSON.parse(await readFile(path.join(skills,'vendor','social
 const designManifest=JSON.parse(await readFile(path.join(skills,'vendor','anthropic','frontend-design','manifest.json'),'utf8'));
 const userManifests=new Map(await Promise.all(['social-media-manager','video-motion-studio'].map(async id=>['user/'+id,JSON.parse(await readFile(path.join(skills,'user',id,'manifest.json'),'utf8'))])));
 const adaptedManifest=JSON.parse(await readFile(path.join(skills,"user-adapted","manifest.json"),"utf8"));
+// Delio import: one reviewed snapshot, frontmatter-checked, LF-normalised at
+// import time by scripts/import-delio-skills.mjs. No pinned upstream manifest.
+const delioDefinitions=JSON.parse(await readFile(path.join(skills,'delio','catalog.json'),'utf8'));
+if(delioDefinitions.length>210)throw Error('Delio import bounds exceeded');
 const generated=new Map();const index=[];const ids=new Set();
 const packs=JSON.parse(await readFile(path.join(skills,'packs','manifest.json'),'utf8'));
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
@@ -47,7 +51,7 @@ for(const entry of packs.entries){
  generated.set(path.join(output,'pack-content',entry.id+'.generated.mjs'),'// Generated manifest members only; payloads remain in private R2.\nimport {loadPackedReference} from "../pack-storage.mjs";\nexport const files = '+JSON.stringify(entry.files,null,2)+';\nexport const load = (reference,storage) => loadPackedReference('+JSON.stringify(entry.id)+',files,reference,storage);\n');
 }
 
-for(const definition of definitions){
+for(const definition of [...definitions,...delioDefinitions]){
  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(definition.id)||ids.has(definition.id))throw Error('Invalid or duplicate skill identifier');
  ids.add(definition.id);
  const directory=path.resolve(skills,definition.directory);
@@ -56,16 +60,17 @@ for(const definition of definitions){
   if((await lstat(current)).isSymbolicLink())throw Error('Skill directory symlinks forbidden');
  }
  const original=definition.license==='Braand-original';
+ const delio=definition.license==='Delio-provided'&&definition.directory.startsWith('delio/');
  const adapted=definition.directory.startsWith('user-adapted/')&&definition.license==='User-provided-adapted';
  const marketing=definition.directory.startsWith('vendor/marketing/');
  const social=definition.directory.startsWith('vendor/social/');
  const design=definition.directory==='vendor/anthropic/frontend-design';
  const user=userManifests.has(definition.directory)&&definition.license==='User-provided';
- if(!original&&!adapted&&!marketing&&!social&&!design&&!user)throw Error('Unknown vendored skill source');
+ if(!original&&!adapted&&!marketing&&!social&&!design&&!user&&!delio)throw Error('Unknown vendored skill source');
  if((marketing||social)&&definition.license!=='MIT'||design&&definition.license!=='Apache-2.0')throw Error('Skill license disagrees with pinned source');
- const manifest=adapted?adaptedManifest:marketing?marketingManifest:social?socialManifest:user?userManifests.get(definition.directory):designManifest;
+ const manifest=delio?null:adapted?adaptedManifest:marketing?marketingManifest:social?socialManifest:user?userManifests.get(definition.directory):designManifest;
  const sourcePrefix=adapted?path.relative(path.join(skills,"user-adapted"),directory).split(path.sep).join("/")+"/":marketing||social?path.relative(path.join(skills,'vendor',marketing?'marketing':'social'),directory).split(path.sep).join('/')+'/':'';
- const expectedFiles=original?null:new Map(manifest.files.map(file=>[file.path,file]));
+ const expectedFiles=original||delio?null:new Map(manifest.files.map(file=>[file.path,file]));
  const entries={};
  async function collect(folder,inReferences=false){for(const item of await readdir(folder,{withFileTypes:true})){
   if(item.isSymbolicLink())throw Error('Skill symlinks forbidden');
@@ -75,13 +80,13 @@ for(const definition of definitions){
   const relative=path.relative(directory,full).split(path.sep).join('/');
   if(relative!=='SKILL.md'&&!relative.startsWith('references/')&&!(user&&relative.startsWith('assets/')))continue;
   const bytes=await readFile(full);
-  if(bytes.length>64000)throw Error('Skill file exceeds reviewed size');
+  if(bytes.length>(delio?131072:64000))throw Error('Skill file exceeds reviewed size');
   if(expectedFiles){
    const expected=expectedFiles.get(sourcePrefix+relative);
    if(!expected||bytes.length!==expected.bytes||createHash('sha256').update(bytes).digest('hex')!==expected.sha256)throw Error('Unreviewed vendored content: '+relative);
   }
   const content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-  if(original&&content.includes('\r'))throw Error('Original skill must use stable LF line endings');
+  if((original||delio)&&content.includes('\r'))throw Error('Original skill must use stable LF line endings');
   entries[relative]=content.replace(legacyBrandTokens,currentBrand);
  }}
  await collect(directory);if(!entries['SKILL.md'])throw Error('Missing SKILL.md: '+definition.id);
@@ -91,14 +96,15 @@ for(const definition of definitions){
   entries['SKILL.md']=adaptation+'\n\n'+entries['SKILL.md'];
  }
  if(original&&(!definition.directory.startsWith('braand/')||path.basename(directory)!==definition.id||!entries['SKILL.md'].startsWith('---\nname: '+definition.id+'\n')))throw Error('Original skill directory and name must match');
+ if(delio&&(!definition.directory.startsWith('delio/')||path.basename(directory)!==definition.id||!entries['SKILL.md'].startsWith('---\nname: '+definition.id+'\n')))throw Error('Delio skill directory and name must match');
  const ordered=Object.fromEntries(Object.entries(entries).sort(([a],[b])=>a.localeCompare(b,'en')));
- const provenance=manifest.source??manifest;
+ const provenance=delio?null:manifest.source??manifest;
  const originalVersion=definition.version??'1.0.0';
- if(original&&(typeof originalVersion!=='string'||!/^\d+\.\d+\.\d+$/.test(originalVersion)))throw Error('Invalid original method version');
- const source=original?{origin:'Braand',revision:originalVersion}:{origin:provenance.repository,revision:provenance.commit};
- const version=adapted?adaptedManifest.version:original?originalVersion:source.revision.slice(0,12);
+ if((original||delio)&&(typeof originalVersion!=='string'||!/^\d+\.\d+\.\d+$/.test(originalVersion)))throw Error('Invalid original method version');
+ const source=original?{origin:'Braand',revision:originalVersion}:delio?{origin:'Delio skills library',revision:'import-2026-12-14'}:{origin:provenance.repository,revision:provenance.commit};
+ const version=delio?originalVersion:adapted?adaptedManifest.version:original?originalVersion:source.revision.slice(0,12);
  const references=Object.keys(ordered).filter(file=>file!=='SKILL.md');
- const metadata={id:definition.id,title:definition.title,description:definition.description,category:definition.category,license:definition.license,capability:definition.capability,version,source,references,digest:createHash('sha256').update(JSON.stringify(ordered)).digest('hex')};
+ const metadata={id:definition.id,title:definition.title,description:definition.description,category:definition.category,license:definition.license,capability:definition.capability,version,source,references,digest:createHash('sha256').update(JSON.stringify(ordered)).digest('hex'),...(delio?{delio:true}:{})};
  generated.set(path.join(output,'content',definition.id+'.generated.mjs'),'// Generated by scripts/build-skill-catalog.mjs. Reviewed source only.\nconst content = '+JSON.stringify(ordered,null,2)+';\nexport default content;\n');
  const packed=packedById.get(definition.id);
  if(packed&&!packed.augment)throw Error('Duplicate installed skill: '+definition.id);
