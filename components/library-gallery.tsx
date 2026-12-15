@@ -5,6 +5,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,AudioLines,Check,Code2,FileText,Film,Folder,Globe,Image as ImageIcon,Pin,Search,SlidersHorizontal,Upload} from 'lucide-react';
 import type {Resource} from '@/lib/contracts';
 import {readBraandStorage} from '@/lib/client-storage';
+import {api,post} from '@/lib/client-api';
 import {libraryPresentation,libraryStatus,type LibraryCategory} from '@/lib/library-presentation';
 import {useFilePreview} from './file-preview/file-preview-provider';
 import {previewFileFromResource,statusLabel} from './file-preview/types';
@@ -69,6 +70,26 @@ export default function LibraryGallery({resources,userId,workspaceId,loading,fil
  const [view,setView]=useState<'grid'|'list'>(()=>readChoice('braand.library.view',['grid','list'] as const,'grid'));
  const [sort,setSort]=useState<SortKey>(readSort),[order,setOrder]=useState<Order>(()=>readChoice('braand.library.order',['asc','desc'] as const,'desc')),[show,setShow]=useState<Show>(()=>readChoice('braand.library.show',['all','ready','ongoing'] as const,'all'));
  const [pins,setPins]=useState(()=>readPins(storageKey)),[notice,setNotice]=useState(''),[filtersOpen,setFiltersOpen]=useState(false);
+ // B-65: pins live on the server (same on every device). Device-local pins
+ // from before are migrated once; if the server is unreachable the local
+ // copy keeps working and the notice says so honestly.
+ useEffect(()=>{
+  if(!userId||!workspaceId)return;
+  let disposed=false;
+  void (async()=>{
+   try{
+    const local=readPins(storageKey);
+    const result=local.length
+     ?await api<{pins:string[]}>('/api/library-pins',post({resourceIds:local}))
+     :await api<{pins:string[]}>('/api/library-pins');
+    if(disposed)return;
+    setPins(result.pins);
+    if(storageKey)remember(storageKey,JSON.stringify(result.pins));
+   }catch{/* local pins remain usable offline */}
+  })();
+  return()=>{disposed=true;};
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[userId,workspaceId]);
  const filterRef=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   if(!filtersOpen)return;
@@ -108,7 +129,14 @@ export default function LibraryGallery({resources,userId,workspaceId,loading,fil
  if(pinned.length)groups.push({label:'Épinglés',items:pinned});
  if(sort==='name'){if(rest.length)groups.push({label:pinned.length?'Autres ressources':'Toutes les ressources',items:rest});}
  else for(const resource of rest){const label=period(stamp(resource),now),last=groups.at(-1);if(last&&last.label===label)last.items.push(resource);else groups.push({label,items:[resource]});}
- const togglePin=(resource:Resource)=>{setPins(current=>{const next=current.includes(resource.id)?current.filter(id=>id!==resource.id):[resource.id,...current].slice(0,200);if(storageKey)remember(storageKey,JSON.stringify(next));return next;});setNotice(pins.includes(resource.id)?'Ressource retirée des épinglés.':'Ressource épinglée sur cet appareil.');};
+ const togglePin=(resource:Resource)=>{
+  const pinned=!pins.includes(resource.id);
+  setPins(current=>{const next=pinned?[resource.id,...current.filter(id=>id!==resource.id)].slice(0,200):current.filter(id=>id!==resource.id);if(storageKey)remember(storageKey,JSON.stringify(next));return next;});
+  setNotice(pinned?'Ressource épinglée.':'Ressource retirée des épinglés.');
+  if(userId&&workspaceId)void api<{pins:string[]}>('/api/library-pins',post({resourceId:resource.id,pinned}))
+   .then(result=>{setPins(result.pins);if(storageKey)remember(storageKey,JSON.stringify(result.pins));})
+   .catch(()=>setNotice('Épingle conservée sur cet appareil seulement : le serveur n’a pas répondu.'));
+ };
  const open=(resource:Resource)=>{if(resource.kind==='file'&&filePreviewEnabled)openPreview(resource.id,{contextFileIds:fileIds});else onOpen(resource);};
  const empty=EMPTY[tab],emptyAction=()=>{if(empty.project)onCreateProject?.();else if(empty.import||!empty.prompt)onImport();else onAsk(empty.prompt);};
  const filtersDirty=sort!=='updated'||order!=='desc'||show!=='all';
