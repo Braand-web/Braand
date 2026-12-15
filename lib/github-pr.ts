@@ -4,7 +4,7 @@
 // fingerprint of the changes, so what is pushed is what was shown.
 import {z} from 'zod';
 import {AppError} from './core.mjs';
-import {auditLog, config, createResource, getResource, updateResource} from './server';
+import {auditLog, authorize, config, createResource, getResource, updateResource} from './server';
 import {codeSandboxReady, codeSandboxSession, runCodeSandboxTool} from './code-sandbox';
 import {githubRequest, githubToken} from './github';
 import {parseRepoUrl} from './github-core.mjs';
@@ -44,6 +44,8 @@ export async function proposeChanges(tenant: string, conversationId: string, raw
 }
 
 export async function decideProposal(who: {tenant: string; user: {userId: string}}, id: string, raw: unknown) {
+ // B-43: approving a push to GitHub needs the approve role, not plain write.
+ await authorize(who.tenant, who.user.userId, 'approve');
  const p = z.object({decision: z.enum(['approve', 'reject']), version: z.number().int().positive()}).strict().parse(raw);
  const resource = await getResource(who.tenant, id);
  if (resource.kind !== 'github_pr') throw new AppError('Proposition introuvable.', 404);

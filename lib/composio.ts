@@ -6,7 +6,8 @@ import {AppError} from './core.mjs';
 import {currentSubscription, reserve, settleHold, type BillingIdentity} from './billing';
 import {modelRate} from './metering';
 import {instantExplicitlyEnabled} from './execution-policy.mjs';
-import {safeComposioUserId,isReadOnlyTool,parseInstantCatalog,instantPlanLimits,parseActualInstantCharge,canonicalJSON,isGenericBrowserTool} from './composio-policy.mjs';
+import {safeComposioUserId,parseInstantCatalog,instantPlanLimits,parseActualInstantCharge,canonicalJSON,isGenericBrowserTool} from './composio-policy.mjs';
+import {CONNECTOR_CATALOG,allowlistEnforced,classifyConnectorCall,connectorHonestState} from './connector-policy.mjs';
 
 const toolkitSchema=z.string().regex(/^[a-z][a-z0-9_]{0,99}$/);
 const slugSchema=z.string().regex(/^[A-Z][A-Z0-9_]{0,199}$/).refine(s=>!s.startsWith('COMPOSIO_'));
@@ -31,6 +32,16 @@ function providerError(){return new AppError('Le service de connexion est indisp
 async function log(who:BillingIdentity,tool:string,status:string,logId?:string){
  await query('INSERT INTO audit(id,workspace_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)',uid(),who.tenant,who.user.userId,'connector.'+status,tool,JSON.stringify({status,...(logId?{logId}:{})}),Date.now()).run();
 }
+// B-36 shadow/enforced journal: classification only, never arguments or
+// results. Best-effort before migration 0031 lands; the audit log remains.
+type PolicyDecision=ReturnType<typeof classifyConnectorCall>;
+async function journalPolicy(who:BillingIdentity,call:ConnectorCall,decision:PolicyDecision){
+ try{await query('INSERT INTO connector_policy_events(id,workspace_id,user_id,toolkit,tool_slug,decision,reason,enforced,created_at) VALUES (?,?,?,?,?,?,?,?,?)',uid(),who.tenant,who.user.userId,call.toolkit,call.toolSlug,decision.decision,decision.reason,decision.enforced?1:0,Date.now()).run();}
+ catch{await log(who,call.toolSlug,decision.enforced?'allowlist_enforced':'allowlist_shadow').catch(()=>undefined);}
+}
+function classify(call:ConnectorCall,tags:unknown){
+ return classifyConnectorCall({toolkit:call.toolkit,toolSlug:call.toolSlug,args:call.arguments,tags,enforced:allowlistEnforced(config().COMPOSIO_ALLOWLIST_ENFORCED)});
+}
 function authConfigs(){
  try{return z.record(toolkitSchema,z.string().regex(/^ac_[a-zA-Z0-9_-]+$/)).parse(JSON.parse(config().COMPOSIO_AUTH_CONFIGS_JSON||'{}'));}
  catch{throw new AppError('La configuration OAuth des connecteurs est invalide.',503,'composio_config_invalid');}
@@ -51,6 +62,10 @@ function checkSession(session:Session,scopeUser:string,mode:'connected'|'instant
 export async function connectorStatus(who:BillingIdentity){
  const policy=await instantPolicy(who);
  return {enabled:policy.enabled,monthlyLimitUsd:policy.organizationMonthlyMicros/1e6,perCallLimitUsd:policy.perCallMicros/1e6,
+ allowlistEnforced:allowlistEnforced(config().COMPOSIO_ALLOWLIST_ENFORCED),
+ // Priority connectors with honest states: documented minimal scopes are
+ // review targets, not granted access. No external call is made here.
+ priority:CONNECTOR_CATALOG.map(entry=>{const honest=connectorHonestState(entry,{configured:connectorConfigured()});return {id:entry.id,toolkit:entry.toolkit,label:entry.label,provider:entry.provider,reviewKind:entry.reviewKind,reviewLabel:entry.reviewLabel,readScopes:[...entry.readScopes],writeScopes:[...entry.writeScopes],defaultAccess:entry.defaultAccess,writeAccess:entry.writeAccess,state:honest.state,stateLabel:honest.label,canConnectHere:honest.canConnectHere};}),
  note:'Instant : confirmation par appel, crédits Braand et tarif vérifié requis. Le plafond Business est partagé par l’équipe.'};
 }
 
@@ -201,7 +216,7 @@ function nativeApprovalResponses(error:{inputRequests:unknown;requestState?:unkn
  }
  return responses;
 }
-async function executeConnected(who:BillingIdentity,session:Session,call:ConnectorCall,account?:string,approvalGranted=false,beforeExecute?:()=>Promise<void>){
+async function executeConnected(who:BillingIdentity,session:Session,call:ConnectorCall,account?:string,approvalGranted=false,beforeExecute?:()=>Promise<void>,resumeAction:'write'|'approve'='write'){
  try{
   let result;
   try{await beforeExecute?.();result=await session.execute(call.toolSlug,call.arguments,account?{account}:undefined);}
@@ -211,7 +226,9 @@ async function executeConnected(who:BillingIdentity,session:Session,call:Connect
    if(!approvalGranted)throw new AppError('Cette action demande une confirmation pour cet appel exact.',409,'connector_approval_required');
    const inputResponses=nativeApprovalResponses(error);
    if(!inputResponses)throw new AppError('Le fournisseur demande une intervention supplémentaire. Aucun appel n’a été exécuté.',409,'connector_input_required');
-   await authorize(who.tenant,who.user.userId,'write');
+   // B-43: an approver-only member who approved the exact card must not be
+   // re-checked for 'write' here; the caller names the role it verified.
+   await authorize(who.tenant,who.user.userId,resumeAction);
    await beforeExecute?.();
    try{result=await session.execute(call.toolSlug,call.arguments,{...(account?{account}:{}),inputResponses,requestState:error.requestState});}
    catch(resumeError){
@@ -250,7 +267,10 @@ export async function executeConnectorAgentTool(who:BillingIdentity,conversation
  const tool=await metadata(sdk,call);
  if(call.mode==='connected'){
   const account=await ownedAccount(sdk,session,who,call);
-  if(isReadOnlyTool(tool)){
+  const decision=classify(call,tool.tags);
+  if(decision.decision==='deny')throw new AppError('Utilisez le navigateur privé Braand pour cette action.',403,'browser_adapter_required');
+  await journalPolicy(who,call,decision);
+  if(decision.decision==='allow_read'){
    try{return await executeConnected(who,session,call,account);}
    catch(error){if(!(error instanceof AppError)||error.code!=='connector_approval_required')throw error;}
   }
@@ -343,12 +363,14 @@ export async function decideConnectorAction(who:BillingIdentity,id:string,decisi
   }catch(error){await query("UPDATE connector_actions SET status='pending' WHERE id=? AND status='executing'",id).run();throw error;}
  }
  try{
-  await authorize(who.tenant,who.user.userId,'write');
+  // B-43: re-verify the approve role at the mutation boundary (not
+  // 'write': an approver-only member must not fail after the claim).
+  await authorize(who.tenant,who.user.userId,'approve');
   await syncAction(who,id,'executing');
   // Reuse the proposal's own session, never a caller-supplied session/account or approval response.
   const original=checkSession(await sdk.sessions.use(row.session_id),await safeComposioUserId(who.tenant,who.user.userId),call.mode);
   const workGuard=async()=>{if(linked&&!await query("SELECT w.id FROM agent_work w JOIN agent_work_artifacts a ON a.work_id=w.id WHERE a.resource_id=? AND w.workspace_id=? AND w.actor_id=? AND w.status IN ('running','waiting_approval','waiting_external') AND w.expires_at>? AND w.approved_version IS NOT NULL",id,who.tenant,who.user.userId,Date.now()).first())throw new AppError('Le travail est arrêté ou expiré.',409,'work_inactive');};
-  const result=await executeConnected(who,original,call,call.mode==='instant'?'instant_account':account,true,workGuard);
+  const result=await executeConnected(who,original,call,call.mode==='instant'?'instant_account':account,true,workGuard,'approve');
   const actual=call.mode==='instant'?parseActualInstantCharge(result):0;
   const uncertain=call.mode==='instant'&&(actual===null||actual>row.max_micros);
   const status=uncertain?'uncertain':result.resultType==='completed'?'completed':'failed';
@@ -373,9 +395,15 @@ export async function socialConnectorCall(who:BillingIdentity,call:{toolkit:stri
  const parsed=callSchema.parse({toolkit:call.toolkit,toolSlug:call.toolSlug,arguments:call.arguments,mode:'connected'}),{sdk,session,scopeUser}=await connectorSession(who,'social');
  const tool=await metadata(sdk,parsed),accounts=await listScopedAccounts(sdk,{userIds:[scopeUser],statuses:['ACTIVE'],toolkitSlugs:[parsed.toolkit],limit:100},call.accountId);
  if(!call.accountId||!accounts.items.some(a=>a.id===call.accountId&&a.status==='ACTIVE'&&a.toolkit.slug===parsed.toolkit))throw new AppError('Le compte social doit être reconnecté.',409,'social_account_disconnected');
- const read=isReadOnlyTool(tool);
+ const decision=classify(parsed,tool.tags);
+ if(decision.decision==='deny')throw new AppError('Utilisez le navigateur privé Braand pour cette action.',403,'browser_adapter_required');
+ await journalPolicy(who,parsed,decision);
+ const read=decision.decision==='allow_read';
  if(!read){
-  if(!permit)throw new AppError('Un mandat social exact est nécessaire.',403,'social_approval_required');
+  // Under allowlist enforcement an unverified social read also needs a
+  // mandate: populate the verified read allowlist from the shadow journal
+  // (discovery/comments/insights slugs) before enabling the flag.
+  if(!permit)throw new AppError(decision.enforced?'Lecture sociale non validée dans l’allowlist Braand : activation bloquée tant que l’outil n’est pas vérifié.':'Un mandat social exact est nécessaire.',403,'social_approval_required');
   const {digest}=await import('./platform-contracts');if(await digest(parsed.arguments)!==permit.payloadDigest)throw new AppError('Les paramètres approuvés ont changé.',409,'social_stale_approval');
   const valid='deliveryId' in permit?await query("SELECT d.id FROM social_deliveries d JOIN social_delivery_steps s ON s.delivery_id=d.id JOIN social_accounts a ON a.id=(SELECT account_id FROM social_posts WHERE id=d.post_id) WHERE d.id=? AND d.workspace_id=? AND d.actor_id=? AND d.status='publishing' AND s.ordinal=? AND s.status='submitting' AND s.tool_slug=? AND s.payload_digest=? AND a.connected_account_id=?",permit.deliveryId,who.tenant,who.user.userId,permit.ordinal,call.toolSlug,permit.payloadDigest,call.accountId).first():await query("SELECT r.id FROM social_replies r JOIN social_comments c ON c.id=r.comment_id JOIN social_accounts a ON a.id=c.account_id WHERE r.id=? AND r.workspace_id=? AND r.actor_id=? AND r.status='publishing' AND r.payload_digest=? AND a.connected_account_id=?",permit.replyId,who.tenant,who.user.userId,permit.payloadDigest,call.accountId).first();
   if(!valid)throw new AppError('Le mandat n’autorise pas cet envoi.',403,'social_approval_required');

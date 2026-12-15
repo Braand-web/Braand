@@ -54,4 +54,19 @@ await assert.rejects(()=>gh.repoOverview('Acme/limit',null),e=>e.code==='github_
 await assert.rejects(()=>gh.repoOverview('https://gitlab.com/a/b',null),e=>e.code==='github_link_invalid');
 globalThis.__gh.env.GITHUB_READ_TOKEN='server_read_token';calls.length=0;await gh.repoFiles('Braand-web/Nv-MULTI-MODELES',null);assert.ok(calls.every(c=>c.auth==='Bearer server_read_token'),'a server read token lifts the public rate limit');
 pass('rate limit and invalid links are explained; an optional server read token is used for public repositories');
+{
+ const {state,browserNonce}=await gh.createGithubOAuthState('ws-1','user-1');
+ const storedState=sql.prepare('SELECT state_hash,browser_hash FROM connector_oauth_states').get();
+ assert.ok(!storedState.state_hash.includes(state)&&!storedState.browser_hash.includes(browserNonce),'only hashes are stored');
+ assert.equal(await gh.consumeGithubOAuthState(state,'ws-1','user-2',browserNonce),false,'foreign user refused');
+ assert.equal(await gh.consumeGithubOAuthState(state,'ws-2','user-1',browserNonce),false,'foreign workspace refused');
+ assert.equal(await gh.consumeGithubOAuthState(state,'ws-1','user-1','wrong-browser'),false,'foreign browser refused');
+ assert.equal(await gh.consumeGithubOAuthState(state,'ws-1','user-1',null),false,'missing browser cookie refused');
+ assert.equal(await gh.consumeGithubOAuthState(state,'ws-1','user-1',browserNonce),true,'exact binding consumes once');
+ assert.equal(await gh.consumeGithubOAuthState(state,'ws-1','user-1',browserNonce),false,'replay refused');
+ const expired=await gh.createGithubOAuthState('ws-1','user-1');
+ sql.prepare('UPDATE connector_oauth_states SET expires_at=?').run(Date.now()-1);
+ assert.equal(await gh.consumeGithubOAuthState(expired.state,'ws-1','user-1',expired.browserNonce),false,'expired state refused');
+ pass('B-28 OAuth state is single-use and bound to user, workspace and browser');
+}
 console.log(checks+' GitHub reading checks passed against a simulated GitHub API.');

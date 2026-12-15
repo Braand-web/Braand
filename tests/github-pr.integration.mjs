@@ -17,6 +17,7 @@ globalThis.__pr={resources,audits,commands,api,db:{prepare:q=>statement(q)},stat
 const server=`import {AppError} from ${JSON.stringify(path.join(root,'lib/core.mjs'))};const S=globalThis.__pr;
 export const db=()=>S.db;export const config=()=>({});export async function seal(v){return 'sealed:'+Buffer.from(v).toString('base64');}export async function unseal(v){return Buffer.from(v.slice(7),'base64').toString();}
 export async function auditLog(t,a,action,target,detail){S.audits.push({action,target,detail});}
+export async function authorize(t,u,action){S.audits.push({action:'authorize:'+action,target:u});if(action==='approve'&&S.state.role==='editor')throw new AppError('Votre rôle ne permet pas cette action.',403);return {role:S.state.role||'owner'};}
 export async function createResource(t,kind,title,data,status){const r={id:'res-'+(S.resources.size+1),kind,title,data,status,version:1};S.resources.set(r.id,r);return r;}
 export async function getResource(t,id){const r=S.resources.get(id);if(!r)throw new AppError('Introuvable',404);return structuredClone(r);}
 export async function updateResource(t,id,version,patch){const r=S.resources.get(id);if(r.version!==version)throw new AppError('Version',409);Object.assign(r,patch,{version:r.version+1});return structuredClone(r);}`;
@@ -41,6 +42,8 @@ pass('the proposal lists the exact files changed and pushes nothing');
 token=null;await assert.rejects(()=>pr.decideProposal(who,proposal.id,{decision:'approve',version:1}),e=>e.code==='github_reconnect');token='gho_token';
 await assert.rejects(()=>pr.decideProposal(who,proposal.id,{decision:'approve',version:9}),e=>e.code==='github_pr_stale');
 pass('approval needs the user’s GitHub connection and the reviewed version');
+globalThis.__pr.state.role='editor';await assert.rejects(()=>pr.decideProposal(who,proposal.id,{decision:'approve',version:1}),/rôle/);globalThis.__pr.state.role='owner';
+pass('B-43: an editor (write without approve) cannot approve a GitHub push');
 fingerprint='0'.repeat(64);await assert.rejects(()=>pr.decideProposal(who,proposal.id,{decision:'approve',version:1}),e=>e.code==='github_pr_stale');
 assert.equal(resources.get(proposal.id).status,'stale');assert.ok(!api.some(a=>a.path.endsWith('/pulls')),'no pull request when the project changed');
 pass('if the project changed since the proposal, nothing is pushed');

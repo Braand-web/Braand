@@ -52,6 +52,14 @@ declare namespace Cloudflare {
     COMPOSIO_AUTH_CONFIGS_JSON?: string;
     COMPOSIO_INSTANT_ENABLED?: string;
     COMPOSIO_INSTANT_CATALOG_JSON?: string;
+    COMPOSIO_ALLOWLIST_ENFORCED?: string;
+    GITHUB_CLIENT_ID?: string;
+    GITHUB_CLIENT_SECRET?: string;
+    GITHUB_READ_TOKEN?: string;
+    GITHUB_FINE_GRAINED_ENABLED?: string;
+    GITHUB_APP_SLUG?: string;
+    META_WEBHOOK_ENABLED?: string;
+    META_WEBHOOK_VERIFY_TOKEN?: string;
     BUCKET?: R2Bucket;
     FILE_PREVIEW_V1?: string;
     FILE_URL_SIGNING_SECRET?: string;

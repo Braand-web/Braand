@@ -3,7 +3,7 @@
 // server (not to the browser, the model or the sandbox).
 import {AppError} from './core.mjs';
 import {config, db, seal, unseal} from './server';
-import {envKeys, isTextPath, parseRepoUrl, projectPlan} from './github-core.mjs';
+import {envKeys, githubConnectPlan, isTextPath, parseRepoUrl, projectPlan} from './github-core.mjs';
 
 const API = 'https://api.github.com', MAX_FILE = 60_000, MAX_TREE = 2000;
 type Target = {owner: string; repo: string; ref: string | null; path: string};
@@ -37,6 +37,32 @@ export async function removeGithubConnection(userId: string) {
  await db().prepare('DELETE FROM github_connections WHERE user_id=?').bind(userId).run();
 }
 export function githubOAuthReady() {const c = config() as Record<string, unknown>;return typeof c.GITHUB_CLIENT_ID === 'string' && !!c.GITHUB_CLIENT_ID && typeof c.GITHUB_CLIENT_SECRET === 'string' && !!c.GITHUB_CLIENT_SECRET;}
+export function githubPlan() {const c = config() as Record<string, unknown>;return githubConnectPlan({fineGrainedEnabled: c.GITHUB_FINE_GRAINED_ENABLED, appSlug: c.GITHUB_APP_SLUG, oauthReady: githubOAuthReady()});}
+
+// ——— B-28: single-use OAuth state bound to user + workspace + browser ———
+// Only SHA-256 hashes are stored (migration 0031, created lazily like
+// github_connections so a pre-migration database still fails closed rather
+// than accepting a replayable sealed state). Consumption is an atomic
+// DELETE ... RETURNING: a replayed, expired, foreign-user or
+// foreign-browser state matches nothing.
+export const CONNECTOR_OAUTH_STATE_SCHEMA = 'CREATE TABLE IF NOT EXISTS connector_oauth_states(state_hash TEXT PRIMARY KEY,provider TEXT NOT NULL,workspace_id TEXT NOT NULL,user_id TEXT NOT NULL,browser_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL)';
+async function sha256Hex(value: string) {return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), (byte) => byte.toString(16).padStart(2, '0')).join('');}
+function randomToken() {const bytes = crypto.getRandomValues(new Uint8Array(32));return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');}
+export async function createGithubOAuthState(workspaceId: string, userId: string) {
+ await db().prepare(CONNECTOR_OAUTH_STATE_SCHEMA).run();
+ const state = randomToken(), browserNonce = randomToken(), now = Date.now();
+ await db().prepare('DELETE FROM connector_oauth_states WHERE provider=? AND user_id=? AND expires_at<=?').bind('github', userId, now).run().catch(() => undefined);
+ await db().prepare('INSERT INTO connector_oauth_states(state_hash,provider,workspace_id,user_id,browser_hash,expires_at,created_at) VALUES (?,?,?,?,?,?,?)')
+  .bind(await sha256Hex(state), 'github', workspaceId, userId, await sha256Hex(browserNonce), now + 600_000, now).run();
+ return {state, browserNonce};
+}
+export async function consumeGithubOAuthState(state: string, workspaceId: string, userId: string, browserNonce: string | null) {
+ if (!state || !browserNonce) return false;
+ await db().prepare(CONNECTOR_OAUTH_STATE_SCHEMA).run().catch(() => undefined);
+ const consumed = await db().prepare('DELETE FROM connector_oauth_states WHERE state_hash=? AND provider=? AND workspace_id=? AND user_id=? AND browser_hash=? AND expires_at>? RETURNING state_hash')
+  .bind(await sha256Hex(state), 'github', workspaceId, userId, await sha256Hex(browserNonce), Date.now()).first().catch(() => null);
+ return !!consumed;
+}
 
 // ——— REST calls ———
 export async function githubRequest<T>(path: string, token: string | null, init: RequestInit = {}): Promise<T> {
