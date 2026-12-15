@@ -14,6 +14,8 @@ declare namespace Cloudflare {
     WORK_ENABLED?: string;
     ROUTINES_ENABLED?: string;
     ROUTINES_STAGING_VERIFIED?: string;
+    MEMORY_NIGHT_ENABLED?: string;
+    MEMORY_NIGHT_MAX_CREDITS?: string;
     FAL_CONFIG_JSON?:string;
     FAL_PRICING_POLICY_JSON?:string;
     FAL_GENERATION_ENABLED?:string;
