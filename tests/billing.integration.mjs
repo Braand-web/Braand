@@ -124,9 +124,34 @@ await check('Refund request freezes purchased lot and cannot regrant payment',as
 await check('Webhook replay is durable, deduplicated, and never directly grants credits',async()=>{const body=JSON.stringify({event:'transaction.success',data:{id:'transaction-unrelated'}}),stamp=String(Math.floor(Date.now()/1000)),sig=createHmac('sha256',env.SASPAY_WEBHOOK_SECRET).update(stamp+'.'+body).digest('hex');const make=()=>new Request('https://braand.test/api/webhooks/saspay',{method:'POST',headers:{'x-webhook-timestamp':stamp,'x-webhook-signature':sig},body});assert.equal((await webhook.POST(make())).status,200);assert.equal((await webhook.POST(make())).status,200);assert.equal(sql.prepare('SELECT COUNT(*) n FROM billing_events').get().n,1);assert.equal((await webhook.POST(new Request('https://braand.test/api/webhooks/saspay',{method:'POST',body}))).status,401);});
 await check('Scheduler and admin routes deny untrusted access',async()=>{assert.equal((await tick.POST(request('POST',{}))).status,503);assert.equal((await admin.GET(request())).status,403);});
 await check('Unverified and invalid model rates block paid model calls',async()=>{assert.throws(()=>meter.modelRate());env.ANTHROPIC_RATE_JSON=JSON.stringify({model:'claude-opus-5-5',input:5,output:25,cacheWrite:6.25,cacheRead:.5,usdXaf:600,overheadXaf:1,verifiedAt:'not-a-date'});assert.throws(()=>meter.modelRate());});
-await check('Expired reserved credits settle once; released remainder expires without becoming topup',async()=>{
- const now=Date.now();sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run('expires-lot','expiry-org','subscription','sub',1000,1000,now-1000,now+10000,now);
- const h=await b.reserve({...who,organization:'expiry-org'},'expiry-test',800);sql.prepare("UPDATE credit_lots SET expires_at=? WHERE id='expires-lot'").run(now-1);await b.expireLots('expiry-org');assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='expires-lot'").get().balance,0);await b.settleHold(h.id,500);await b.settleHold(h.id,500);assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='expires-lot'").get().balance,0);assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id='expiry-org' AND kind='expire'").get().n,1000);
+await check('B-35: lot expiring during a hold still pays for the work; remainder expires after settle',async()=>{
+ const now=Date.now();sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run('expires-lot','expiry-org','subscription','sub',1000,1000,now-10000,now+10000,now-10000);
+ const h=await b.reserve({...who,organization:'expiry-org'},'expiry-test',800);sql.prepare('UPDATE credit_holds SET created_at=? WHERE id=?').run(now-5000,h.id);sql.prepare("UPDATE credit_lots SET expires_at=? WHERE id='expires-lot'").run(now-1);
+ await b.expireLots('expiry-org');await b.expireLots('expiry-org');
+ assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='expires-lot'").get().balance,800,'the 800 covered by the active hold survive expiry, idempotently');
+ assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id='expiry-org' AND kind='expire'").get().n,200,'only the uncovered excess expires');
+ await b.settleHold(h.id,500);await b.settleHold(h.id,500);
+ assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='expires-lot'").get().balance,0);
+ assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id='expiry-org' AND kind='consume'").get().n,500,'work started before expiry is charged once, not offered');
+ assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id='expiry-org' AND kind='expire'").get().n,500,'the released remainder expires after settlement');
+ assert.equal(sql.prepare('SELECT status FROM credit_holds WHERE id=?').get(h.id).status,'settled');
+});
+await check('B-35: expiry protection spans lots and a zero settle refunds then expires',async()=>{
+ const now=Date.now(),person={...who,organization:'expiry2-org'};
+ sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run('exp2-a','expiry2-org','subscription','sub',600,600,now-10000,now+5000,now-10000);
+ sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run('exp2-b','expiry2-org','topup','top',600,600,now-1000,null,now-1000);
+ const h=await b.reserve(person,'expiry2-test',900);sql.prepare('UPDATE credit_holds SET created_at=? WHERE id=?').run(now-5000,h.id);
+ sql.prepare("UPDATE credit_lots SET expires_at=? WHERE id='exp2-a'").run(now-1);await b.expireLots('expiry2-org');
+ assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='exp2-a'").get().balance,600,'covered expired lot is fully protected');
+ await b.settleHold(h.id,900);
+ assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id='expiry2-org' AND kind='consume'").get().n,900);
+ assert.equal((await b.summary('expiry2-org')).wallet.available,3);
+ const h2=await b.reserve(person,'expiry2-refund',300);
+ sql.prepare("UPDATE credit_lots SET expires_at=? WHERE id='exp2-b'").run(now-1);await b.expireLots('expiry2-org');
+ assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='exp2-b'").get().balance,300,'refund-pending cover survives expiry');
+ await b.settleHold(h2.id,0);await b.settleHold(h2.id,0);
+ assert.equal(sql.prepare("SELECT balance FROM credit_lots WHERE id='exp2-b'").get().balance,0,'released remainder expires once, never resurrects as spendable');
+ assert.equal((await b.summary('expiry2-org')).wallet.available,0);
 });
 await check('Actual upgrade keeps end date and prepayment does not grant another current quota',async()=>{
  globalThis.__billingTest.headers=new Headers({'x-braand-identity-id':'upgrade-owner','x-braand-identity-email':'upgrade@test.invalid'});const person=await s.identity(request('GET',undefined,'upgrade-owner'));

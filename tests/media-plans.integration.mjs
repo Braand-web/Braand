@@ -45,17 +45,18 @@ await build({entryPoints:[path.join(root,'lib/media-plans.ts')],outfile:out,bund
 const plans=await import(pathToFileURL(out).href);
 
 // Fake fal queue and review model.
-const fal={submissions:[],reject:new Set(),results:new Map(),reviews:[]};let counter=0;
+const fal={submissions:[],reject:new Set(),uncertain:new Set(),statuses:new Map(),results:new Map(),reviews:[]};let counter=0;
 globalThis.fetch=async(url,init={})=>{
  const href=String(url);
  if(href.startsWith('https://queue.fal.run/')&&init.method==='POST'){
   const model=href.slice('https://queue.fal.run/'.length),body=JSON.parse(init.body);
   if(fal.reject.has(model))return Response.json({detail:'unsupported'},{status:422});
+  if(fal.uncertain.has(model))return Response.json({detail:'boom'},{status:500});
   const id='req-'+(++counter);fal.submissions.push({model,body,id});
   const ext=model.includes('video')?'mp4':'png';fal.results.set(id,{[ext==='mp4'?'video':'images']:ext==='mp4'?{url:`https://fal.media/files/${id}.mp4`}:[{url:`https://fal.media/files/${id}.png`}]});
   return Response.json({request_id:id});
  }
- if(href.includes('/requests/')){const id=decodeURIComponent(href.split('/requests/')[1].split('/')[0]);if(href.endsWith('/status'))return Response.json({status:'COMPLETED'});return Response.json(fal.results.get(id));}
+ if(href.includes('/requests/')){const id=decodeURIComponent(href.split('/requests/')[1].split('/')[0]);if(href.endsWith('/status'))return Response.json({status:fal.statuses.get(id)||'COMPLETED'});return Response.json(fal.results.get(id));}
  if(href==='https://api.anthropic.com/v1/messages'){
   const body=JSON.parse(init.body),image=body.messages[0].content.find(part=>part.type==='image').source.url;fal.reviews.push(image);
   // The first image of the hero step fails review once.
@@ -116,3 +117,30 @@ state=await plans.advanceMediaPlan('workspace',second.id);
 assert.equal(state.status,'completed');assert.equal(state.spent,12);
 
 console.log('PASS media plans: single approval, parallel steps, review and corrected retry, library and step references, validated fallback, budget-bounded settlement');
+
+// B-06: a FAILED terminal refunds the attempt once and the step retries on
+// the next validated model inside the same budget; never polled forever.
+fal.reject.clear();fal.submissions.length=0;f.holds.length=0;f.settled.length=0;
+const third=await plans.prepareMediaPlan('workspace',{title:'Échec fournisseur',rationale:'Test',steps:[{id:'a',label:'A',task:'image',input:{prompt:'Product on sand'}}],budgetCredits:30});
+await plans.approveMediaPlan(who,third.id,third.version);
+await plans.advanceMediaPlan('workspace',third.id);
+const failedRequest=fal.submissions.at(-1).id;fal.statuses.set(failedRequest,'FAILED');
+state=await plans.advanceMediaPlan('workspace',third.id);
+assert.equal(state.spent,0,'FAILED attempt credits are refunded to the plan budget');
+assert.equal(state.status,'generating','plan continues after a terminal failure');
+state=await plans.advanceMediaPlan('workspace',third.id);
+assert.deepEqual(fal.submissions.map(s=>s.model),['google/nano-banana-2.1','openai/gpt-image-2'],'retry uses the next validated model, never resubmits the failed request');
+state=await plans.advanceMediaPlan('workspace',third.id);
+assert.equal(state.status,'completed');assert.equal(state.spent,12,'only the delivered generation is charged');
+assert.deepEqual(f.settled,[{id:'hold-1',units:1200}],'hold settles once on the refunded total');
+
+// B-06: an uncertain submission may have been billed by fal; its ceiling
+// stays counted so the approved budget cannot be spent twice.
+fal.submissions.length=0;f.settled.length=0;fal.uncertain.add('google/nano-banana-2.1');
+const fourth=await plans.prepareMediaPlan('workspace',{title:'Incertain',rationale:'Test',steps:[{id:'a',label:'A',task:'image',input:{prompt:'Product on sand'}}],budgetCredits:30});
+await plans.approveMediaPlan(who,fourth.id,fourth.version);
+state=await plans.advanceMediaPlan('workspace',fourth.id);
+assert.equal(state.status,'stopped');assert.equal(state.spent,10,'uncertain ceiling remains charged pending reconciliation');
+assert.deepEqual(f.settled,[{id:'hold-1',units:1000}]);
+assert.equal([...f.ops.values()].filter(o=>o.status==='needs_reconciliation').length,1,'uncertain operation waits in the reconciliation queue');
+console.log('PASS B-06 media plans: FAILED terminal refunded once with in-budget retry, uncertain submission counted and queued');

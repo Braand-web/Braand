@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {AppError,validateMediaInput} from './core.mjs';
 import {authorize,auditLog,config,createResource,db,getResource,updateResource} from './server';
 import type {Resource} from './contracts';
-import {assertFalReady,falCatalog,falResult,submitFal} from './providers';
+import {assertFalReady,falCatalog,falResult,isFalTerminalFailure,FAL_MAX_POLL_AGE_MS,submitFal} from './providers';
 import {chooseMediaRoute,mediaQuoteFingerprint,MEDIA_TASKS} from './media-routing.mjs';
 import {hasCurrentMediaPrice} from './execution-policy.mjs';
 import {proposalSchema} from './contracts';
@@ -25,7 +25,7 @@ const stepSchema=z.object({id:z.string().regex(/^[a-z0-9_-]{1,40}$/),label:z.str
 export const planInputSchema=z.object({title:z.string().min(1).max(160),rationale:z.string().max(3000),steps:z.array(stepSchema).min(1).max(20),budgetCredits:z.number().int().positive().max(100000).optional(),allowFallback:z.boolean().default(true)}).strict();
 type Step=z.infer<typeof stepSchema>;
 type Quote={stepId:string;model:string;credits:number;fingerprint:string};
-type Attempt={model:string;requestId?:string;status:'submitted'|'completed'|'rejected'|'failed'|'review_failed';charged:number;note?:string;at:number};
+type Attempt={model:string;requestId?:string;status:'submitted'|'completed'|'rejected'|'failed'|'review_failed'|'uncertain';charged:number;refunded?:number;note?:string;at:number};
 type StepRun={status:'pending'|'running'|'done'|'failed';attempts:Attempt[];outputs:string[];mediaId?:string;review?:{pass:boolean;issues:string[]};prompt?:string};
 type Run={holdId:string;spent:number;steps:Record<string,StepRun>;status:'running'|'completed'|'stopped';reason?:string;startedAt:number;finishedAt?:number};
 type PlanPayload={steps:Step[];quotes:Quote[];allowFallback:boolean;expectedCredits:number;run?:Run};
@@ -152,13 +152,43 @@ async function finish(resource:Resource,payload:PlanPayload,status:'completed'|'
 
 export const MAX_PARALLEL=6;
 
+/**
+ * B-06 terminal failure of a submitted attempt: refund its credits to the
+ * plan budget exactly once. The operations row claim (plan_waiting -> failed)
+ * is the single-winner guard against concurrent advances; the attempt then
+ * leaves 'submitted', so it is never polled or refunded again. The hold
+ * itself settles once at plan end on the reduced spent total.
+ */
+async function failAttempt(resource:Resource,payload:PlanPayload,step:Step,state:StepRun,last:Attempt,note:string){
+ const opId='plan:'+resource.id+':'+step.id+':'+state.attempts.indexOf(last);
+ const claim=await q("UPDATE operations SET status='failed',updated_at=? WHERE id=? AND status='plan_waiting'",Date.now(),opId).run();
+ if(!claim.meta.changes&&await q('SELECT status FROM operations WHERE id=?',opId).first())return true; // A concurrent advance already settled this attempt.
+ const refunded=last.charged;payload.run!.spent=Math.max(0,payload.run!.spent-refunded);
+ last.status='failed';last.refunded=refunded;last.charged=0;last.note=note;
+ await auditLog(resource.workspace_id,'system:media-plan','media_plan.attempt_failed',resource.id,{step:step.id,model:last.model,requestId:last.requestId??null,refundedCredits:refunded,note});
+ return true;
+}
+
 /** Poll one in-flight attempt; review and accept, or schedule a corrected attempt. */
 async function pollStep(resource:Resource,payload:PlanPayload,step:Step,state:StepRun,last:Attempt,left:()=>number){
  let output:unknown;
- try{const result=await falResult(last.model,last.requestId!);if(result.status!=='COMPLETED')return false;output=result.output;}
- catch{last.status='failed';last.note='Le fournisseur n’a pas livré le résultat.';return true;}
+ try{
+  const result=await falResult(last.model,last.requestId!);
+  if(isFalTerminalFailure(result.status))return failAttempt(resource,payload,step,state,last,'Le fournisseur a interrompu cette génération ('+result.status+') : crédits remboursés.');
+  if(result.status!=='COMPLETED'){
+   if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Génération sans résultat après 24 h : crédits remboursés, aucun nouvel envoi automatique.');
+   return false;
+  }
+  output=result.output;
+ }catch(error){
+  if(error instanceof AppError&&error.code==='fal_request_unknown')return failAttempt(resource,payload,step,state,last,'Génération introuvable chez le fournisseur : crédits remboursés.');
+  // Transient provider/network failure: keep the attempt submitted and let
+  // the next tick poll again, bounded by the same maximum age.
+  if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Fournisseur injoignable depuis 24 h : crédits remboursés, aucun nouvel envoi automatique.');
+  return false;
+ }
  const urls=mediaOutputURLs(output);
- if(!urls.length){last.status='failed';last.note='Aucun fichier dans la réponse.';return true;}
+ if(!urls.length)return failAttempt(resource,payload,step,state,last,'Aucun fichier dans la réponse : crédits remboursés.');
  if(step.review.length&&left()>=REVIEW_CREDITS){
   const verdict=await reviewOutputs(urls,step.review,step.label);
   if(verdict){
@@ -187,9 +217,18 @@ async function submitStep(resource:Resource,payload:PlanPayload,step:Step,state:
  const claim=await q("INSERT OR IGNORE INTO operations (id,workspace_id,resource_id,status,amount,detail,created_at,updated_at) VALUES (?,?,?,'plan_submitting',?,?,?,?)",opId,tenant,id,model.credits,JSON.stringify({holdId:run.holdId,model:model.id}),Date.now(),Date.now()).run();
  if(!claim.meta.changes){
   // Another advance already submitted this attempt: recover its receipt instead of resubmitting.
-  const row=await q('SELECT status,external_id,amount,detail FROM operations WHERE id=?',opId).first<{status:string;external_id:string|null;amount:number;detail:string}>();
+  const row=await q('SELECT status,external_id,amount,detail,updated_at FROM operations WHERE id=?',opId).first<{status:string;external_id:string|null;amount:number;detail:string;updated_at:number}>();
   if(row?.status==='plan_waiting'&&row.external_id){run.spent+=Number(row.amount);state.status='running';state.attempts.push({model:String(JSON.parse(row.detail||'{}').model||model.id),requestId:row.external_id,status:'submitted',charged:Number(row.amount),at:Date.now()});return true;}
   if(row?.status==='rejected'){state.attempts.push({model:model.id,status:'rejected',charged:0,note:'Refusé par le fournisseur.',at:Date.now()});return true;}
+  if(row&&(row.status==='needs_reconciliation'||(row.status==='plan_submitting'&&Date.now()-Number(row.updated_at||0)>600000))){
+   // A previous advance died during submission: outcome unknown, never
+   // resubmit. Count the ceiling once and fail the step (B-06).
+   if(row.status==='plan_submitting')await q("UPDATE operations SET status='needs_reconciliation',updated_at=? WHERE id=? AND status='plan_submitting'",Date.now(),opId).run();
+   run.spent+=Number(row.amount);state.status='failed';
+   state.attempts.push({model:String(JSON.parse(row.detail||'{}').model||model.id),status:'uncertain',charged:Number(row.amount),note:'Envoi interrompu : plafond conservé dans le budget, aucun nouvel envoi automatique.',at:Date.now()});
+   await auditLog(tenant,'system:media-plan','media_plan.submission_uncertain',id,{step:step.id,model:model.id,chargedCredits:Number(row.amount),recovered:true});
+   return true;
+  }
   return false;
  }
  let input:Record<string,unknown>;
@@ -202,9 +241,16 @@ async function submitStep(resource:Resource,payload:PlanPayload,step:Step,state:
   await q("UPDATE operations SET status='plan_waiting',external_id=?,updated_at=? WHERE id=?",requestId,Date.now(),opId).run();
  }catch(error){
   if(!(error instanceof AppError&&(error.code==='fal_rejected'||error.status===403||error.status===400))){
-   // Unknown provider outcome: the reservation is kept and the step waits for reconciliation.
+   // Unknown provider outcome: fal may have accepted and billed this
+   // generation, and there is no request_id to poll. Never resubmit. The
+   // ceiling stays counted in the plan budget (B-06) so the approved budget
+   // cannot be spent twice; the operation waits in the reconciliation queue
+   // for a manual refund if the provider confirms it never ran.
    await q("UPDATE operations SET status='needs_reconciliation',updated_at=? WHERE id=?",Date.now(),opId).run();
-   state.status='failed';state.attempts.push({model:model.id,status:'failed',charged:0,note:'Réponse du fournisseur incertaine : à vérifier avant tout nouvel envoi.',at:Date.now()});return true;
+   run.spent+=model.credits;state.status='failed';
+   state.attempts.push({model:model.id,status:'uncertain',charged:model.credits,note:'Réponse du fournisseur incertaine : plafond conservé dans le budget, à vérifier avant tout nouvel envoi.',at:Date.now()});
+   await auditLog(tenant,'system:media-plan','media_plan.submission_uncertain',id,{step:step.id,model:model.id,chargedCredits:model.credits});
+   return true;
   }
   state.attempts.push({model:model.id,status:'rejected',charged:0,note:error.message.slice(0,300),at:Date.now()});
   await q("UPDATE operations SET status='rejected',updated_at=? WHERE id=?",Date.now(),opId).run();

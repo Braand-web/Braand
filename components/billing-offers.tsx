@@ -4,6 +4,7 @@ import {useId,useState} from 'react';
 import {ArrowUpRight,Megaphone,ShieldCheck,SlidersVertical} from 'lucide-react';
 import styles from './billing-offers.module.css';
 import {creditResultsLabel} from '@/lib/credit-results.mjs';
+import {PLAN_COPY as PLAN_CAPABILITY_COPY} from '@/lib/plan-capabilities.mjs';
 
 export type BillingPlan = {
  name:string;periodPrice:number;annualPrice:number|null;credits:number;members:number;
@@ -12,13 +13,12 @@ export type BillingPlan = {
 export type PlanId='essential'|'pro'|'business'|'enterprise';
 export const PLAN_IDS:PlanId[]=['essential','pro','business','enterprise'];
 export const planName=(plan:unknown)=>plan==='essential'?'Essentiel':plan==='pro'?'Pro':plan==='business'?'Business':plan==='enterprise'?'Entreprise':'Braand';
-// What each plan changes for the customer, in plain words: results first, no technical names.
-export const PLAN_COPY:Record<PlanId,{audience:string;intro:string;autonomy:string;support:string}>={
- essential:{audience:'Pour démarrer seul',intro:'Vos textes, documents, visuels et sites prêts en quelques minutes, sans rien installer.',autonomy:'Missions guidées, une à la fois',support:'Aide par e-mail'},
- pro:{audience:'Recommandé',intro:'Tout l’Essentiel, plus des missions qui avancent seules pendant que vous êtes occupé.',autonomy:'Navigateur et missions autonomes',support:'Aide prioritaire'},
- business:{audience:'Pour une petite équipe',intro:'Tout le Pro, plus un solde partagé et des validations : l’équipe avance, vous gardez la main.',autonomy:'Équipe : rôles, budgets, validations',support:'Aide prioritaire'},
- enterprise:{audience:'Pour une organisation',intro:'Tout le Business, à l’échelle de votre organisation, avec un accompagnement dédié.',autonomy:'Gouvernance complète et journal d’audit',support:'Support dédié et prise en main'},
-};
+// What each plan changes for the customer, in plain words: results first, no
+// technical names. B-14: the copy lives in lib/plan-capabilities.mjs, the
+// single source that also records which capabilities are really available,
+// so a plan never promises a gated browser, autonomous missions or a
+// priority/dedicated support channel that does not exist.
+export const PLAN_COPY:Record<PlanId,{audience:string;intro:string;autonomy:string;support:string}>=PLAN_CAPABILITY_COPY;
 export const SITES_FALLBACK:Record<PlanId,number>={essential:3,pro:10,business:25,enterprise:100};
 type Props={
  plans:Record<PlanId,BillingPlan>;free:{credits:number;days:number;enabled:boolean};

@@ -68,6 +68,9 @@ export async function scanOperationalIncidents(now = Date.now()) {
     {category:'payment_event_failed',query:"SELECT id FROM billing_events WHERE status='dead' ORDER BY created_at LIMIT 50",args:[]},
     {category:'provider_cost_unknown',query:"SELECT id FROM provider_usage WHERE status IN ('unknown','pending') AND created_at<? ORDER BY created_at LIMIT 50",args:[now-3600000]},
     {category:'provider_cost_unknown',query:"SELECT 'hold:'||id id FROM credit_holds WHERE status='needs_reconciliation' AND created_at<? ORDER BY created_at LIMIT 50",args:[now-3600000]},
+    // B-06: a reservation still open after 24 h blocks customer credits;
+    // surface it instead of letting it age silently.
+    {category:'provider_cost_unknown',query:"SELECT 'stale-hold:'||id id FROM credit_holds WHERE status='reserved' AND created_at<? ORDER BY created_at LIMIT 50",args:[now-86400000]},
     {category:'job_interrupted',query:"SELECT id FROM operations_jobs WHERE status='uncertain' ORDER BY updated_at LIMIT 50",args:[]},
     {category:'job_interrupted',query:"SELECT 'work:'||id id FROM agent_work WHERE status='needs_reconciliation' ORDER BY updated_at LIMIT 50",args:[]},
     {category:'job_interrupted',query:"SELECT 'work-outbox:'||id id FROM agent_work_outbox WHERE status='failed' ORDER BY created_at LIMIT 50",args:[]},
