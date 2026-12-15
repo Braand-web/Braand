@@ -40,6 +40,7 @@ export type WorkDTO = {
     expiresAt: number;
     updatedAt: number;
     errorCode: string | null;
+    failureReport: {code: string; titre: string; ou: string; quoiFaire: string; repriseSure: boolean} | null;
     backgroundActive: boolean;
     steps: WorkStepDTO[];
     artifacts: {

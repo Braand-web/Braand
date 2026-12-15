@@ -1,7 +1,7 @@
 import {config, db, uid, identity} from './server';
 import {AppError} from './core.mjs';
 import {enqueueOperationalNotification, dispatchOperationalNotifications, emailReadiness,enqueueQualityReport} from './notifications';
-import {startBackup, advanceBackup, backupReadiness} from './backups';
+import {startBackup, advanceBackup, backupReadiness, latestBackupCapacity, pruneOldBackups} from './backups';
 import {browserCleanup} from './browser';
 import {browserRPCCleanup} from './browser-runtime';
 import {ensureModelPricing} from './model-pricing';
@@ -87,6 +87,15 @@ export async function scanOperationalIncidents(now = Date.now()) {
       await raiseOperationalAlert(check.category + ':' + hash,check.category,hash,now); observed++;
     }
   }
+  // B-12: warn at 70% of a hard restore ceiling, long before the backup
+  // starts failing outright. Identifier is the backup id only.
+  try {
+    const capacity = await latestBackupCapacity();
+    if (capacity && capacity.level !== 'ok') {
+      await raiseOperationalAlert('backup_capacity:' + capacity.id, 'backup_capacity', capacity.id, now);
+      observed++;
+    }
+  } catch { /* capacity is best-effort; never block incident scanning */ }
   return {observed};
 }
 export async function runOperationsTick(now = Date.now()) {
@@ -106,6 +115,8 @@ export async function runOperationsTick(now = Date.now()) {
       await raiseOperationalAlert('backup:start:' + new Date(now).toISOString().slice(0,10).replaceAll('-',''),'job_blocked',code,now);
     }
     try {backup = {...backup,step:await advanceBackup(now)};} catch {backup = {...backup,step:{status:'step_error'}};}
+    // Retention is flag-gated inside pruneOldBackups (default OFF).
+    try {await pruneOldBackups(now);} catch {await raiseOperationalAlert('backup:prune:' + new Date(now).toISOString().slice(0,10).replaceAll('-',''),'job_failed','backup_prune',now);}
   }
   // Weekly agent quality report, Mondays from 06:00 UTC, once per ISO week.
   let quality: {status:string;replayed?:boolean} = {status:'skipped'};

@@ -104,7 +104,7 @@ Un échec avant le manifeste racine laisse éventuellement des segments chiffré
 
 Le parcours reste **borné**, et `backupReadiness().limits` expose ses limites internes :
 
-- Snapshot SQL : **8 Mio de JSON encodé**, **10 000 lignes**, **100 tables**. Cette borne indépendante des médias permet de restaurer D1 dans un seul batch transactionnel, sans contourner ses contraintes étrangères. Au-delà, utiliser un export/import D1 natif validé séparément.
+- Snapshot SQL : **24 Mio de JSON encodé**, **250 000 lignes**, **160 tables** (`BACKUP_LIMITS` dans `lib/backups.ts`). Cette borne indépendante des médias permet de restaurer D1 dans un seul batch transactionnel, sans contourner ses contraintes étrangères. Au-delà, utiliser un export/import D1 natif validé séparément.
 - Médias : **100 000 objets**, **1 Gio par objet**, **64 Gio cumulés**, sans chargement intégral d'un fichier en mémoire. Un fichier de 50 Mio accepté par l'application tient dans ce parcours. Au-delà des bornes, la sauvegarde est refusée explicitement.
 - Taille d'une partie claire : **1 Mio** ; pages de métadonnées : **512 Kio**. Chiffrement et lecture utilisent ces tampons bornés ; seul le petit snapshot SQL conserve une borne globale distincte.
 
@@ -121,6 +121,17 @@ Ces plafonds sont des garde-fous, pas des capacités Cloudflare mesurées. `read
 La destination doit être une base neuve, **sans migrations applicatives déjà exécutées**. Les contraintes étrangères sont différées pendant l'import. Les tables internes Cloudflare ne sont pas exportées. Les types/valeurs non représentables de manière exacte sont refusés. Une erreur entre R2 et D1 peut laisser une destination partiellement remplie : la conserver pour diagnostic, ne pas la purger automatiquement et recommencer sur une **nouvelle** destination après analyse. Une restauration en production nécessitera une procédure distincte, un plan de retour et un accord explicite.
 
 Sources officielles consultées le **2026-10-18** : [batch D1](https://developers.cloudflare.com/d1/worker-api/d1-database/), [import/export et contraintes étrangères](https://developers.cloudflare.com/d1/best-practices/import-export-data/), [API R2 et écritures conditionnelles](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/), [Time Travel D1](https://developers.cloudflare.com/d1/reference/time-travel/). Les fonctions natives Cloudflare n'ont pas été testées sur le compte du propriétaire.
+
+## Orchestration, coffre et rétention (lots 4+5, B-12)
+
+- **Lease d'étape 360 s** (`WORK_LEASE_MS`, `lib/orchestration-policy.mjs`) pour les travaux et missions durables : le bail survit à l'abandon d'exécution de 180 s plus le règlement des crédits, renouvelé avant chaque appel modèle/outil. Un bail expiré marque l'étape incertaine — jamais de rejeu aveugle.
+- **Points de contrôle idempotents** (`agent_work_checkpoints`, migration `0027`) derrière `ORCHESTRATION_CHECKPOINTS_ENABLED` (**OFF par défaut**, à activer après application de la migration) : une ligne par (travail, étape, phase, run), état expurgé des clés sensibles. La reprise repart des étapes terminées ; rejouer un tick est un no-op.
+- **Budget sous-agent borné** : le contrat de délégation plafonne le spécialiste ; sans contrat, `SUBAGENT_DEFAULT_BUDGET_CAP=true` (OFF par défaut) réserve les trois quarts du plafond parent à la synthèse.
+- **Rapport d'échec FR** : `failureReportFr(code)` produit « où ça a cassé / quoi faire / reprise sûre » depuis le seul code stable, jamais depuis un message fournisseur brut ; affiché dans le tableau des travaux (`failureReport` du DTO).
+- **Coffre — no-leak automatisé** : `tests/vault-no-leak.test.mjs` interdit toute référence à la clé maître ou aux tables du coffre hors du service isolé ; `tests/credential-vault.integration.mjs` capture les logs et vérifie l'absence du secret dans logs, réponses API et bases.
+- **Coffre — sauvegarde chiffrée** (`services/credential-vault/backup.mjs`) : la base du coffre, hors périmètre de la sauvegarde principale, s'exporte en archive AES-256-GCM sous une clé de sauvegarde **distincte** de `VAULT_MASTER_KEY` et de `BACKUP_ENCRYPTION_KEY`, conservée hors Cloudflare (escrow). Les `cipher` restent scellés sous la clé maître : ni l'archive seule ni la clé de sauvegarde seule ne révèlent un mot de passe. Enveloppe versionnée avec `keyId` (rotation multi-clés). **Aucune route HTTP d'export** : action opérateur locale, drill reproductible par `node scripts/vault-backup-drill.mjs`.
+- **Capacité B-12** : `latestBackupCapacity()` compare la dernière sauvegarde aux plafonds durs ; alerte `backup_capacity` dès **70 %** (critique à 90 %) dans le scan d'incidents. `database_bytes` (migration `0027`) suit la taille du snapshot SQL, celle que le plafond contraint.
+- **Rétention B-12** derrière `BACKUP_RETENTION_ENABLED` (**OFF par défaut**, à activer après migration `0027` et un drill de restauration vérifié) : 7 quotidiennes + 4 hebdomadaires, la plus récente toujours conservée ; objets supprimés puis `pruned_at` tamponné (la ligne registre reste comme historique).
 
 ## Procédure d'incident minimale
 
