@@ -7,6 +7,7 @@ import {currentSubscription,type BillingIdentity} from './billing';
 import {PLANS} from './billing-core.mjs';
 import type {Resource} from './contracts';
 import {SITES_SCHEMA,SITE_LIMITS,TEXT_EXTENSIONS,normalizeSitePath,siteExtension,siteMime,siteReferences,siteSlug} from './site-files.mjs';
+import {siteTraffic} from './site-insights';
 
 type SiteFile={path:string;size:number;sha256:string;mime:string};
 type SiteData={slug:string;description?:string;files:SiteFile[]};
@@ -15,7 +16,13 @@ type Publication={id:string;workspace_id:string;organization_id:string;resource_
 let schemaReady:Promise<void>|null=null;
 // Created at runtime like other recent tables: production migrations are not replayed on deploy.
 export function ensureSitesSchema(){
- schemaReady??=db().batch(SITES_SCHEMA.map(sql=>db().prepare(sql)) ).then(()=>undefined).catch(error=>{schemaReady=null;throw error;});
+ // Lot 7 (0028): publication history for rollback + prepared orders.
+ const lot7=[
+  "CREATE TABLE IF NOT EXISTS site_publication_versions(id TEXT PRIMARY KEY,publication_id TEXT NOT NULL,resource_id TEXT NOT NULL,workspace_id TEXT NOT NULL,slug TEXT NOT NULL,digest TEXT NOT NULL,resource_version INTEGER NOT NULL,action TEXT NOT NULL CHECK(action IN ('publish','rollback','suspend')),actor TEXT NOT NULL,created_at INTEGER NOT NULL)",
+  'CREATE INDEX IF NOT EXISTS site_publication_versions_resource ON site_publication_versions(resource_id,created_at)',
+  "CREATE TABLE IF NOT EXISTS site_orders(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,organization_id TEXT NOT NULL,publication_id TEXT NOT NULL,resource_id TEXT NOT NULL,slug TEXT NOT NULL,item TEXT NOT NULL,amount_xaf INTEGER NOT NULL CHECK(amount_xaf>0),currency TEXT NOT NULL DEFAULT 'XAF',status TEXT NOT NULL DEFAULT 'prepared' CHECK(status IN ('prepared','awaiting_payment','paid','failed','cancelled')),provider_ref TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)",
+  'CREATE INDEX IF NOT EXISTS site_orders_workspace ON site_orders(workspace_id,created_at)'];
+ schemaReady??=db().batch([...SITES_SCHEMA,...lot7].map(sql=>db().prepare(sql)) ).then(()=>undefined).catch(error=>{schemaReady=null;throw error;});
  return schemaReady;
 }
 
@@ -215,6 +222,8 @@ export async function approveSitePublication(who:BillingIdentity,siteId:string,r
  for(const file of data.files){const object=await bucket().get(draftKey(who.tenant,siteId,file.path));if(!object)throw new AppError(`Le fichier ${file.path} est introuvable. Réessayez.`,409,'site_file_missing');await bucket().put(publicKey(data.slug,p.digest,file.path),await object.arrayBuffer(),{httpMetadata:{contentType:file.mime}});}
  const now=Date.now();
  await db().prepare("UPDATE site_publications SET status='published',live_digest=?,approved_by=?,approved_at=?,updated_at=? WHERE id=? AND digest=?").bind(p.digest,who.user.userId,now,now,row.id,p.digest).run();
+ await db().prepare("INSERT INTO site_publication_versions(id,publication_id,resource_id,workspace_id,slug,digest,resource_version,action,actor,created_at) VALUES (?,?,?,?,?,?,?,'publish',?,?)")
+  .bind(uid(),row.id,siteId,who.tenant,data.slug,p.digest,resource.version,who.user.userId,now).run();
  await auditLog(who.tenant,who.user.userId,'site.publication.approved',siteId,{version:resource.version,digest:p.digest});
  return sitePublication(who,siteId);
 }
@@ -227,4 +236,56 @@ export async function suspendSitePublication(who:BillingIdentity,siteId:string){
 export async function siteLeads(who:BillingIdentity,siteId:string){
  await authorize(who.tenant,who.user.userId,'read');await ensureSitesSchema();
  return (await db().prepare('SELECT l.id,l.name,l.email,l.message,l.created_at FROM site_leads l JOIN site_publications p ON p.id=l.publication_id WHERE p.resource_id=? AND l.workspace_id=? ORDER BY l.created_at DESC,l.rowid DESC LIMIT 100').bind(siteId,who.tenant).all()).results;
+}
+
+// ---------- Lot 7 : analytics, rollback, commandes préparées ----------
+/** Analytics mesurées du site publié (visites, sources, pages, demandes). */
+export async function siteAnalytics(who:BillingIdentity,siteId:string,days=30){
+ await authorize(who.tenant,who.user.userId,'read');await ensureSitesSchema();await siteResource(who,siteId);
+ const row=await db().prepare('SELECT slug FROM site_publications WHERE resource_id=? AND workspace_id=?').bind(siteId,who.tenant).first<{slug:string}>();
+ if(!row)throw new AppError('Publiez d’abord le site pour mesurer ses visites.',404,'site_not_published');
+ return siteTraffic(who.tenant,row.slug,Math.min(90,Math.max(1,days)));
+}
+export async function sitePublicationHistory(who:BillingIdentity,siteId:string){
+ await authorize(who.tenant,who.user.userId,'read');await ensureSitesSchema();await siteResource(who,siteId);
+ return (await db().prepare('SELECT digest,resource_version,action,actor,created_at FROM site_publication_versions WHERE resource_id=? AND workspace_id=? ORDER BY created_at DESC LIMIT 50').bind(siteId,who.tenant).all()).results;
+}
+/** Rollback en un clic vers un digest DÉJÀ approuvé et publié : on repointe
+ * live_digest, on ne republie jamais un contenu non approuvé. */
+export async function rollbackSitePublication(who:BillingIdentity,siteId:string,raw:unknown){
+ await authorize(who.tenant,who.user.userId,'approve');await ensureSitesSchema();await siteResource(who,siteId);
+ const p=z.object({digest:z.string().regex(/^[a-f0-9]{64}$/),approved:z.literal(true)}).strict().parse(raw);
+ const row=await db().prepare('SELECT * FROM site_publications WHERE resource_id=? AND workspace_id=?').bind(siteId,who.tenant).first<Publication>();
+ if(!row)throw new AppError('Ce site n’a jamais été publié.',404,'site_not_published');
+ if(row.live_digest===p.digest)return sitePublication(who,siteId);
+ const known=await db().prepare("SELECT resource_version FROM site_publication_versions WHERE resource_id=? AND workspace_id=? AND digest=? AND action IN ('publish','rollback') ORDER BY created_at DESC LIMIT 1").bind(siteId,who.tenant,p.digest).first<{resource_version:number}>();
+ if(!known)throw new AppError('Cette version n’a jamais été approuvée : rollback impossible.',409,'rollback_unknown_digest');
+ const index=await bucket().get(publicKey(row.slug,p.digest,'index.html'));
+ if(!index)throw new AppError('Les fichiers de cette version sont introuvables : rollback impossible.',409,'rollback_files_missing');
+ const now=Date.now();
+ await db().batch([
+  db().prepare("UPDATE site_publications SET status='published',live_digest=?,digest=?,resource_version=?,updated_at=? WHERE id=? AND workspace_id=?").bind(p.digest,p.digest,known.resource_version,now,row.id,who.tenant),
+  db().prepare("INSERT INTO site_publication_versions(id,publication_id,resource_id,workspace_id,slug,digest,resource_version,action,actor,created_at) VALUES (?,?,?,?,?,?,?,'rollback',?,?)").bind(uid(),row.id,siteId,who.tenant,row.slug,p.digest,known.resource_version,who.user.userId,now)]);
+ await auditLog(who.tenant,who.user.userId,'site.publication.rollback',siteId,{digest:p.digest});
+ return sitePublication(who,siteId);
+}
+export const siteOrdersEnabled=()=>config().SITE_ORDERS_ENABLED==='true';
+/** Commande préparée (intention) pour un site publié. Aucun appel SasPay,
+ * aucun secret, aucun montant déplacé : le paiement exige le flag, un
+ * webhook vérifié et l’approbation du vendeur, pas encore livrés. */
+export async function prepareSiteOrder(who:BillingIdentity,siteId:string,raw:unknown){
+ await authorize(who.tenant,who.user.userId,'write');await ensureSitesSchema();await siteResource(who,siteId);
+ if(!siteOrdersEnabled())throw new AppError('Les commandes payantes sur les sites ne sont pas encore activées. La commande peut être décrite, pas encaissée.',503,'site_orders_disabled');
+ const p=z.object({item:z.string().trim().min(1).max(160),amountXaf:z.number().int().min(100).max(10000000)}).strict().parse(raw);
+ const row=await db().prepare("SELECT * FROM site_publications WHERE resource_id=? AND workspace_id=? AND status='published'").bind(siteId,who.tenant).first<Publication>();
+ if(!row)throw new AppError('Publiez d’abord le site pour préparer une commande.',409,'site_not_published');
+ const id=uid(),now=Date.now();
+ await db().prepare("INSERT INTO site_orders(id,workspace_id,organization_id,publication_id,resource_id,slug,item,amount_xaf,currency,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'XAF','prepared',?,?)")
+  .bind(id,who.tenant,who.organization,row.id,siteId,row.slug,p.item,p.amountXaf,now,now).run();
+ await auditLog(who.tenant,who.user.userId,'site.order.prepared',siteId,{orderId:id,amountXaf:p.amountXaf});
+ return {id,siteId,slug:row.slug,item:p.item,amountXaf:p.amountXaf,currency:'XAF',status:'prepared',note:'Commande préparée seulement : aucun paiement demandé tant que l’encaissement SasPay vérifié n’est pas activé.'};
+}
+export async function listSiteOrders(who:BillingIdentity,siteId:string){
+ await authorize(who.tenant,who.user.userId,'read');await ensureSitesSchema();await siteResource(who,siteId);
+ return {enabled:siteOrdersEnabled(),orders:(await db().prepare('SELECT id,item,amount_xaf,currency,status,created_at,updated_at FROM site_orders WHERE resource_id=? AND workspace_id=? ORDER BY created_at DESC LIMIT 100').bind(siteId,who.tenant).all()).results};
 }
