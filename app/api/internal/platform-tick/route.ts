@@ -6,13 +6,25 @@ import { cleanupDrafts } from '@/lib/drafts';
 import { runMediaTick } from '@/lib/media-jobs';
 import { runRenderTick } from '@/lib/media-render';
 import { runRoutineTick } from '@/lib/routines';
+// Each subsystem is isolated: one failing tick must never block the others
+// (a media failure used to stop work and social for the whole minute).
+async function isolated<T>(name: string, run: () => Promise<T>) {
+  try { return {name, ok: true as const, result: await run()}; }
+  catch (error) { console.error('platform-tick', name, error instanceof Error ? error.name : 'unknown'); return {name, ok: false as const, result: null}; }
+}
 export async function POST(request: Request) { try {
     await requireOperationsScheduler(request);
-    await cleanupDrafts();
-    const routines = await runRoutineTick();
-    await flushWorkOutbox();
-    const media = await runMediaTick(), render = await runRenderTick(), work = await runWorkTick(), social = await runSocialTick();
-    return Response.json({ media, render, work, social, routines }, { headers: { 'Cache-Control': 'no-store' } });
+    const [cleanup, routines, outbox, media, render, work, social] = await Promise.all([
+      isolated('cleanup', cleanupDrafts),
+      isolated('routines', runRoutineTick),
+      isolated('outbox', flushWorkOutbox),
+      isolated('media', runMediaTick),
+      isolated('render', runRenderTick),
+      isolated('work', runWorkTick),
+      isolated('social', runSocialTick),
+    ]);
+    const parts = [cleanup, routines, outbox, media, render, work, social];
+    return Response.json({media: media.result, render: render.result, work: work.result, social: social.result, routines: routines.result, failures: parts.filter(p => !p.ok).map(p => p.name)}, {headers: {'Cache-Control': 'no-store'}});
 }
 catch (error) {
     return failure(error);

@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {AppError} from './core.mjs';
 import {db,getResource,updateResource} from './server';
+import {containsCredential} from './agent-profile';
 
 export const knowledgeInput=z.object({title:z.string().trim().min(1).max(160),content:z.string().trim().min(1).max(12000),source:z.string().trim().min(1).max(2000),memoryType:z.enum(['fact','preference','decision','hypothesis']).optional(),scope:z.enum(['user','project','workspace']).optional()}).strict();
 // Three memory layers: personal (scope user, one person, every project),
@@ -15,6 +16,8 @@ const revisionInput=knowledgeInput.extend({id:z.string().min(1).max(160),version
 
 export async function reviseKnowledge(tenant:string,input:unknown,userId?:string){
  const {id,version,...facts}=revisionInput.parse(input),resource=await getResource(tenant,id);
+ // B-34: a secret must never become durable memory, on any write path.
+ if(containsCredential(facts.title+'\n'+facts.content+'\n'+facts.source))throw new AppError('Un secret ne peut pas devenir une mémoire durable.',400,'memory_secret_rejected');
  if(resource.kind!=='knowledge'||resource.status==='deleted'||userId&&memoryOwnedByOther(resource.data as Record<string,unknown>,userId))throw new AppError('Information de mémoire introuvable.',404);
  // Replacing, rather than retaining a hidden history, makes a correction or
  // withdrawal effective for subsequent requests. Existing chat history is separate.

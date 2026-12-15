@@ -161,7 +161,14 @@ export async function adminAction(actorId:string,raw:unknown){
   await audit(actorId,'unblock',p.userId,{});return {ok:true,message:'Compte réactivé.'};
  }
  if(!org)throw new AppError('Ce compte n’a pas encore d’espace.',409);
- await db().prepare('UPDATE organization_members SET spend_limit=? WHERE organization_id=? AND user_id=?').bind(p.credits===null?null:Math.round(p.credits*100),org.id,p.userId).run();
+ // B-32: the hold_budget trigger reads billing_limits, not
+ // organization_members.spend_limit; write both (enforcement + display).
+ await db().batch([
+  db().prepare('UPDATE organization_members SET spend_limit=? WHERE organization_id=? AND user_id=?').bind(p.credits===null?null:Math.round(p.credits*100),org.id,p.userId),
+  p.credits===null
+   ? db().prepare("DELETE FROM billing_limits WHERE organization_id=? AND scope='member' AND scope_id=?").bind(org.id,p.userId)
+   : db().prepare("INSERT INTO billing_limits(organization_id,scope,scope_id,units) VALUES (?,'member',?,?) ON CONFLICT(organization_id,scope,scope_id) DO UPDATE SET units=excluded.units").bind(org.id,p.userId,Math.round(p.credits*100)),
+ ]);
  await audit(actorId,'spend_limit',p.userId,{credits:p.credits});
  return {ok:true,message:p.credits===null?'Limite de dépense retirée.':`Limite de dépense fixée à ${p.credits} crédits.`};
 }

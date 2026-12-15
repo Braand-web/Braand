@@ -153,6 +153,8 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           node scripts/prepare-production-deploy.mjs
+          npx --no-install wrangler d1 migrations list DB --remote --config .wrangler/deploy/production-live.json
+          npx --no-install wrangler d1 migrations apply DB --remote --config .wrangler/deploy/production-live.json
           npx --no-install wrangler deploy --config .wrangler/deploy/production-live.json --no-x-provision --keep-vars --message "Verified production ${GITHUB_SHA}"
           curl --fail --silent --show-error https://braand.fun/api/health
           node scripts/check-production-brain.mjs
@@ -199,6 +201,8 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           node scripts/prepare-production-deploy.mjs
+          npx --no-install wrangler d1 migrations list DB --remote --config .wrangler/deploy/production-live.json
+          npx --no-install wrangler d1 migrations apply DB --remote --config .wrangler/deploy/production-live.json
           npx --no-install wrangler deploy --config .wrangler/deploy/production-live.json --no-x-provision --keep-vars --message "Verified credit settlement ${GITHUB_SHA}"
           curl --fail --silent --show-error https://braand.fun/api/health
           curl --fail --silent --show-error "https://braand.fun/api/health?check=assistant"
