@@ -90,7 +90,13 @@ export default {
     // workers.dev address (a separate registrable domain). That host serves the
     // site gateway only: never the app, its API, sign-in or any cookie.
     const startedAt = Date.now();
-    if (new URL(request.url).hostname.endsWith(".workers.dev")) {
+    const requestHost = new URL(request.url).hostname;
+    // Custom site domains (flag OFF by default) also serve only the site
+    // gateway, never the app: any non-Braand host reaching this Worker
+    // once attached is a published site's domain.
+    if (requestHost.endsWith(".workers.dev")
+      || ((env as Record<string, string | undefined>).SITES_CUSTOM_DOMAIN_ENABLED === "true"
+        && requestHost !== "braand.fun" && !requestHost.endsWith(".braand.fun"))) {
       const siteResponse = await sitesGateway.fetch(request, env as never);
       const slug = new URL(request.url).pathname.match(/^\/([a-z0-9][a-z0-9-]{1,39})\//)?.[1];
       if (slug && slug !== "__preview") recordTraffic(env.DB, ctx, request, siteResponse, startedAt, {slug});
