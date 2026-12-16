@@ -20,7 +20,7 @@ const sql=new DatabaseSync(':memory:');
 sql.exec('PRAGMA foreign_keys=ON');
 for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())sql.exec(readFileSync('drizzle/'+file,'utf8'));
 function statement(query,args=[]){return {bind(...values){return statement(query,values);},async first(){return sql.prepare(query).get(...args)||null;},async run(){const result=sql.prepare(query).run(...args);return {meta:{changes:Number(result.changes)}};}};}
-const env={DB:{prepare:query=>statement(query),async batch(statements){sql.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());sql.exec('COMMIT');return results;}catch(error){sql.exec('ROLLBACK');throw error;}}},APP_ENV:'test',APP_ORIGIN:'https://braand.test',AUTH_ENABLED:'true',AUTH_HASH_SECRET:'offline-auth-fixture-'.repeat(3),RESEND_MODE:'sandbox',RESEND_FROM:'sender@braand.test',RESEND_TEST_RECIPIENT:'owner@braand.test',RESEND_API_KEY:'offline-email-key'};
+const env={DB:{prepare:query=>statement(query),async batch(statements){sql.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());sql.exec('COMMIT');return results;}catch(error){sql.exec('ROLLBACK');throw error;}}},APP_ENV:'test',APP_ORIGIN:'https://braand.test',AUTH_ENABLED:'true',AUTH_HASH_SECRET:'offline-auth-fixture-'.repeat(3),RESEND_MODE:'sandbox',RESEND_FROM:'sender@braand.test',RESEND_TEST_RECIPIENT:'owner@braand.test',RESEND_API_KEY:'offline-email-key',FREE_DAILY_CREDITS:'15'};
 const now=Date.now();
 let checks=0;
 const check=async(name,fn)=>{await fn();console.log('PASS '+name);checks++;};
@@ -80,14 +80,19 @@ try {
  await check('open redirects and host-header poisoning are blocked',async()=>{for(const value of ['//evil.test','https://evil.test','/\\evil.test','/auth/verify'])assert.equal(auth.safeAuthReturn(value),'/');const poisoned=new Request('https://evil.test/auth/sign-in');assert.equal((await auth.handleAuth(poisoned,env,now)).status,403);});
  await check('expired auth metadata is removed, verified accounts are retained',async()=>{await auth.cleanupAuth(env,now+9*86400000);assert.equal(sql.prepare('SELECT COUNT(*) n FROM auth_rate_limits').get().n,0);assert.equal(sql.prepare('SELECT COUNT(*) n FROM auth_users').get().n,1);});
  const register=async(email,at)=>auth.startAccountSession(env,email,at);
- await check('every new verified user receives a separate grant even when manual discovery is disabled',async()=>{
-  fail=false;env.FREE_DAILY_CREDITS='0';
+ await check('separate welcome grants while the daily budget allows, and none once it is closed',async()=>{
+  fail=false;env.FREE_DAILY_CREDITS='15';
   for(const [index,email] of ['second@braand.test','third@braand.test'].entries()){
    const at=now+(10+index)*86400000;
    assert.equal((await register(email,at)).created,true);
    const user=sql.prepare('SELECT id FROM auth_users WHERE email=?').get(email),lots=sql.prepare('SELECT * FROM credit_lots WHERE source_id=?').all(user.id);
    assert.equal(lots.length,1);assert.equal(lots[0].balance,1500);assert.equal(lots[0].expires_at,at+7*86400000);
   }
+  env.FREE_DAILY_CREDITS='0';
+  assert.equal((await register('closed@braand.test',now+12*86400000)).created,true);
+  const closed=sql.prepare('SELECT id FROM auth_users WHERE email=?').get('closed@braand.test');
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM credit_lots WHERE source_id=?').get(closed.id).n,0);
+  env.FREE_DAILY_CREDITS='15';
  });
  await check('a failed wallet insertion rolls back account creation and can be retried',async()=>{
   const before=sql.prepare('SELECT COUNT(*) n FROM auth_users').get().n;

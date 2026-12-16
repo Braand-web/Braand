@@ -12,7 +12,8 @@ await build({entryPoints:[path.join(root,'app/api/proposals/[id]/route.ts')],out
  builder.onLoad({filter:/.*/,namespace:'platform-fixture'},a=>({contents:a.path.endsWith('/work')?'export async function linkMediaWork(){}export async function wakeWorkForResource(){}':a.path.endsWith('/media-plans')?'export async function approveMediaPlan(){throw Error("Not a media approval path");}export async function advanceMediaPlan(){throw Error("Not a media approval path");}export function mediaPlanState(){throw Error("Not a media approval path");}':a.path.endsWith('/media-render')?'export async function approveAssembly(){throw Error("Not a media approval path");}export async function assemblyState(){throw Error("Not a media approval path");}':'export async function pollMediaProposal(){throw Error("Polling is covered separately");}'}));
  builder.onResolve({filter:/^(?:@\/lib\/server|\.\/server)$/},()=>({path:'server',namespace:'fixture'}));
  builder.onResolve({filter:/^@\/lib\/billing$/},()=>({path:'billing',namespace:'fixture'}));
- builder.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='billing'?`export async function reserve(){globalThis.__mediaApprovalFixture.reservations++;return {id:'media-hold'};}export async function settleHold(){}`:`
+ builder.onResolve({filter:/^@\/lib\/rate-limit$/},()=>({path:'rate-limit',namespace:'fixture'}));
+ builder.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='rate-limit'?'export async function enforceRateLimit(){}':args.path==='billing'?`export async function reserve(){globalThis.__mediaApprovalFixture.reservations++;return {id:'media-hold'};}export async function settleHold(){}`:`
  const f=globalThis.__mediaApprovalFixture;
  export const config=()=>f.env;
  export async function authorize(){if(!f.allowed)throw Object.assign(new Error('Approval denied'),{status:403,code:'forbidden'});}

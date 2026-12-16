@@ -176,14 +176,14 @@ await check('Active own-account read-only tool executes with exact arguments and
  assert.deepEqual(calls.filter(item=>item.kind==='execute').at(-1),{kind:'execute',session:sessions.values().next().value.sessionId,name:'METAADS_GET_AD_ACCOUNTS',input,options:{account:'account_owner'}});
 });
 await check('B-36 shadow journals unverified reads; enforced flag turns them into approval cards',async()=>{
- const shadow=sql.prepare("SELECT decision,reason,enforced FROM connector_policy_events WHERE tool_slug='METAADS_GET_AD_ACCOUNTS' ORDER BY created_at DESC LIMIT 1").get();
+ const shadow=sql.prepare("SELECT decision,reason,enforced FROM connector_policy_events WHERE tool_slug='METAADS_GET_AD_ACCOUNTS' ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
  assert.deepEqual({...shadow},{decision:'allow_read',reason:'shadow_read_unverified',enforced:0});
  const before=countExecutions();env.COMPOSIO_ALLOWLIST_ENFORCED='true';
  try{
   const pending=await proposal(call('METAADS_GET_AD_ACCOUNTS',{fields:['id']}));
   assert.equal(pending.status,'pending','enforced read must not execute silently');
   assert.equal(countExecutions(),before);
-  const event=sql.prepare("SELECT decision,reason,enforced FROM connector_policy_events WHERE tool_slug='METAADS_GET_AD_ACCOUNTS' ORDER BY created_at DESC LIMIT 1").get();
+  const event=sql.prepare("SELECT decision,reason,enforced FROM connector_policy_events WHERE tool_slug='METAADS_GET_AD_ACCOUNTS' ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
   assert.deepEqual({...event},{decision:'approval',reason:'read_not_allowlisted',enforced:1});
   await c.decideConnectorAction(who,pending.id,'reject');
  }finally{delete env.COMPOSIO_ALLOWLIST_ENFORCED;}
