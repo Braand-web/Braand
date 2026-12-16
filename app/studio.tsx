@@ -472,13 +472,13 @@ export default function Studio(){
   // The user shows their Braand screen: one image, after their click and the browser's permission.
   const shareScreen=async()=>{setCaptureRequest(null);if(sessionBlocked)return;if(authRequired){setModal("auth");return;}
    try{const file=await captureCurrentTab();const list=new DataTransfer();list.items.add(file);navigate("chat");await upload(list.files);if(!draft.trim())setDraft("Voici mon écran.");setToast("Capture jointe : vérifiez-la puis envoyez.");requestAnimationFrame(()=>composer.current?.focus());}
-   catch(e){setToast(e instanceof Error?e.message:"Le partage d’écran n’a pas abouti.");}};
+   catch(e){setToast(userFacingError(e,"Le partage d’écran n’a pas abouti. Réessayez ou joignez une capture en fichier."));}};
   const upload=async(files:FileList|null,resumeOnly=false,resumeUploadId?:string|null)=>{
    if(!files?.length||sessionBlocked)return;if(authRequired){setModal("auth");return;}if(uploadInFlight.current||uploading){setToast("Un envoi est déjà en cours.");return;}uploadInFlight.current=true;
    const selectedFiles=Array.from(files);if(attachments.length+selectedFiles.length>FILE_POLICY.currentComposerMaxFiles){uploadInFlight.current=false;setError(`Vous pouvez joindre jusqu’à ${FILE_POLICY.currentComposerMaxFiles} fichiers.`);return;}
    if(selectedFiles.some(file=>file.size>FILE_POLICY.maxFileBytes)){uploadInFlight.current=false;setError(`Chaque fichier doit faire au maximum ${FILE_POLICY.maxFileSizeLabel}.`);return;}
    setUploading(true);setError("");
-   if(!filePreviewEnabled){try{for(const file of selectedFiles){const data=new FormData();data.set("file",file);const r=await api<Resource>("/api/files",{method:"POST",body:data});setAttachments(a=>[...a,previewFileFromResource(r)]);}void refresh();}catch(e:unknown){setError(e instanceof Error?e.message:"Impossible d’envoyer le fichier.");}finally{uploadInFlight.current=false;setUploading(false);if(fileInput.current)fileInput.current.value="";}return;}
+   if(!filePreviewEnabled){try{for(const file of selectedFiles){const data=new FormData();data.set("file",file);const r=await api<Resource>("/api/files",{method:"POST",body:data});setAttachments(a=>[...a,previewFileFromResource(r)]);}void refresh();}catch(e:unknown){setError(userFacingError(e,"Impossible d’envoyer le fichier. Vérifiez votre connexion, puis réessayez."));}finally{uploadInFlight.current=false;setUploading(false);if(fileInput.current)fileInput.current.value="";}return;}
    const jobs=selectedFiles.map(file=>({file,taskId:crypto.randomUUID(),controller:new AbortController()})),errors:string[]=[];
    for(const job of jobs)uploadControllers.current.set(job.taskId,job.controller);
    setUploadProgress(jobs.map(({file,taskId})=>({taskId,name:file.name,sent:0,total:file.size,phase:"Préparation",preview:file.type.startsWith("image/")?URL.createObjectURL(file):undefined})));

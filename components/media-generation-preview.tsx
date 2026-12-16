@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { AiStatus } from '@/components/ui/ai-status';
 import { api } from '@/lib/client-api';
+import {userFacingError} from '@/lib/user-facing-errors';
 import type { Resource } from '@/lib/contracts';
 import './media-generation-preview.css';
 
@@ -57,7 +58,7 @@ export function MediaGenerationPreview({proposal,kind,onReady}:{proposal:Resourc
         if(disposed) return;
         failures++;
         if(failures < 3) timeout = setTimeout(poll,POLL_INTERVAL_MS * failures);
-        else {stopped = true;setState('error');setReason(error instanceof Error ? error.message : 'Impossible de vérifier cette génération.');}
+        else {stopped = true;setState('error');setReason(userFacingError(error,'Impossible de vérifier cette génération. Réessayez dans un instant.'));}
       } finally {inFlight = false;}
     };
     const resume = () => {if(!disposed && !document.hidden && navigator.onLine) {clearTimeout(timeout);void poll();}};

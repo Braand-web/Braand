@@ -8,6 +8,7 @@ import { FILE_POLICY } from "@/lib/file-policy.mjs";
 import { useFilePreview } from "./file-preview-provider";
 import { formatFileSize, previewKind } from "./types";
 import {LoadingSkeleton} from "@/components/ds/loading";
+import {userFacingError} from "@/lib/user-facing-errors";
 
 const PdfReader = lazy(() => import("./pdf-reader").then(module => ({ default: module.PdfReader })));
 const DocxReader = lazy(() => import("./docx-reader").then(module => ({ default: module.DocxReader })));
@@ -79,7 +80,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
       void getSignedUrl(file.id, "content").then(url => {
         if (!cancelled) updateViewer({ contentUrl: url, status: "ready" });
       }).catch(error => {
-        if (!cancelled) updateViewer({ status: "error", error: error instanceof Error ? error.message : "Impossible de préparer la lecture." });
+        if (!cancelled) updateViewer({ status: "error", error: userFacingError(error, "Impossible de préparer la lecture.") });
       });
       return () => { cancelled = true; };
     }
@@ -92,7 +93,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
         if (!cancelled) updateViewer({ contentUrl: objectUrl, status: "ready" });
       }
     }).catch(error => {
-      if (!cancelled) updateViewer({ status: "error", error: error instanceof Error ? error.message : "Impossible de lire ce fichier." });
+      if (!cancelled) updateViewer({ status: "error", error: userFacingError(error, "Impossible de lire ce fichier.") });
     });
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [file, fetchContent, getSignedUrl, kind, updateViewer]);
@@ -126,7 +127,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
       link.click();
       link.remove();
     } catch (error) {
-      updateViewer({ error: error instanceof Error ? error.message : "Le téléchargement est indisponible.", status: "error" });
+      updateViewer({ error: userFacingError(error, "Le téléchargement est indisponible."), status: "error" });
     }
   }, [file, getSignedUrl, updateViewer]);
 
@@ -137,7 +138,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
     try {
       updateViewer({ contentUrl: await getSignedUrl(file.id, "content"), status: "ready", error: "" });
     } catch (error) {
-      updateViewer({ error: error instanceof Error ? error.message : "La lecture a été interrompue.", status: "error" });
+      updateViewer({ error: userFacingError(error, "La lecture a été interrompue."), status: "error" });
     }
   }, [file, getSignedUrl, kind, updateViewer]);
 
