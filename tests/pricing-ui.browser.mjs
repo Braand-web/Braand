@@ -51,10 +51,10 @@ try{
  const page=await browser.newPage({viewport:{width:1280,height:900}});
  await page.goto(origin);await page.getByRole('button',{name:'Passer à Pro'}).click();
  const dialog=page.getByRole('dialog');await dialog.locator('.pricing-card h3').first().waitFor();
- assert.match(flat(await dialog.locator('.pricing-card[data-featured] .pricing-price').innerText()),new RegExp(number(PLANS.pro.periodPrice)+'FCFA/30jours'));
+ assert.match(flat(await dialog.locator('.pricing-card[data-featured] .pricing-price').innerText()),new RegExp(number(PLANS.pro.periodPrice)+'FCFATTC/30jours'));
  await dialog.getByRole('button',{name:/^Annuel/}).click();
  assert.equal(await dialog.getByRole('button',{name:/^Annuel/}).getAttribute('aria-pressed'),'true');
- assert.match(flat(await dialog.locator('.pricing-card[data-featured] .pricing-price').innerText()),new RegExp(number(PLANS.pro.annualPrice)+'FCFA/an'));
+ assert.match(flat(await dialog.locator('.pricing-card[data-featured] .pricing-price').innerText()),new RegExp(number(PLANS.pro.annualPrice)+'FCFATTC/an'));
  assert.match(await dialog.getByRole('button',{name:/^Annuel/}).innerText(),/2 mois offerts/);
  pass('the annual switch shows yearly prices and the saving');
  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Passer à Pro');
