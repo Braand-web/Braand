@@ -45,10 +45,12 @@ export const CANDIDATES=[
  {id:'fal-ai/bytedance/omnihuman',name:'OmniHuman (UGC)',kind:'video',tasks:['video_ugc']},
  {id:'fal-ai/clarity-upscaler',name:'Clarity Upscaler',kind:'image',tasks:['image_upscale']},
  {id:'fal-ai/birefnet/v2',name:'BiRefNet (détourage)',kind:'image',tasks:['image_background_removal']},
- // Voix : facturée aux 1000 caractères (champ texte borné). La musique et la
- // transcription restent hors catalogue tant que leur unité de facturation
- // (par requête ou par seconde) n'a pas été vérifiée auprès de fal : la
- // politique de prix échoue fermée plutôt que de risquer un devis inventé.
+ // Voix : facturée aux 1000 caractères (champ texte borné). Musique : une
+ // piste par requête depuis un prompt borné — l'unité réelle de fal reste
+ // vérifiée en direct avant tout devis (échec fermé en cas d'écart). La
+ // transcription attend l'unité réelle de fal (durée de l'audio non bornable
+ // depuis le schéma).
  {id:'elevenlabs/tts/eleven-v4',name:'Eleven v4 (voix)',kind:'audio',tasks:['audio_speech']},
+ {id:'fal-ai/lyria2',name:'Lyria 2 (musique)',kind:'audio',tasks:['audio_music']},
 ];
 

@@ -45,4 +45,15 @@ await check('per-image and per-second quotes price and pack like any other billi
  assert.equal(quotes.length,2);assert.equal(quotes[0].unit,'images');assert.equal(quotes[1].unit,'seconds');
  assert.ok(quotes[0].credits<=1000&&quotes[0].credits>=1&&quotes[1].credits<=1000&&quotes[1].credits>=1);
 });
+await check('one-request music models stay single-shot with a bounded prompt',async()=>{
+ const api=await fresh(),fx={usdXaf:587,fxSource:'https://www.beac.int/',fxValueDate:'2026-10-28'};
+ api.assertFalInputBounds({id:'fal-ai/lyria2',unit:'requests',maxUnits:1},{type:'object',additionalProperties:false,required:['prompt'],properties:{prompt:{type:'string',maxLength:4000}}});
+ for(const p of [
+  {id:'x/music',unit:'requests',maxUnits:1,schema:{type:'object',additionalProperties:false,required:['prompt'],properties:{prompt:{type:'string',maxLength:5001}}}},
+  {id:'x/music',unit:'requests',maxUnits:1,schema:{type:'object',additionalProperties:false,required:[],properties:{}}},
+  {id:'x/music',unit:'requests',maxUnits:1,schema:{type:'object',additionalProperties:false,required:['prompt'],properties:{prompt:{type:'string',maxLength:4000},num_outputs:{type:'integer',minimum:1,maximum:2}}}},
+ ]){let thrown=false;try{api.assertFalInputBounds(p,p.schema);}catch(e){thrown=e.message==='fal_quantity_unbounded';}assert.ok(thrown,'requests negative case');}
+ const quotes=api.priceFalCatalog({version:1,items:[{id:'fal-ai/lyria2',unit:'requests',maxUnits:1}]},[{endpoint_id:'fal-ai/lyria2',unit_price:0.02,unit:'requests',currency:'USD'}],fx,now);
+ assert.equal(quotes.length,1);assert.equal(quotes[0].unit,'requests');assert.ok(quotes[0].credits>=1);
+});
 console.log(`${checks} Fal pricing checks passed. Sources simulated; inference calls: 0.`);

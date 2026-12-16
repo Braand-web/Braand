@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {parseBEACReference} from './model-rate-sources.mjs';
 import {FX_SOURCES,fxReference} from './fx-fallback.mjs';
 type Bindings=Record<string,unknown>&{BUCKET?:R2Bucket};
-const item=z.object({id:z.string().regex(/^[a-zA-Z0-9/._-]{1,180}$/),unit:z.enum(['megapixels','images','seconds','1000 characters']),maxUnits:z.number().finite().positive().max(10000)}).strict();
+const item=z.object({id:z.string().regex(/^[a-zA-Z0-9/._-]{1,180}$/),unit:z.enum(['megapixels','images','seconds','1000 characters','requests']),maxUnits:z.number().finite().positive().max(10000)}).strict();
 const policySchema=z.object({version:z.literal(1),items:z.array(item).min(1).max(12)}).strict();
 type Policy=z.infer<typeof policySchema>;
 type CatalogItem=Record<string,unknown>&{id:string};
@@ -58,6 +58,14 @@ export function assertFalInputBounds(p:z.infer<typeof item>,raw:unknown){
         if(r.resolution&&!(Array.isArray(r.resolution.enum)&&r.resolution.enum.length))throw Error('fal_quantity_unbounded');
     }else if(p.unit==='1000 characters'){
         requireKeys('text');if(r.text.type!=='string'||!Number.isSafeInteger(r.text.maxLength)||Number(r.text.maxLength)<1||Number(r.text.maxLength)>5000||p.maxUnits<Math.ceil(Number(r.text.maxLength)/1000))throw Error('fal_quantity_unbounded');
+    }else if(p.unit==='requests'){
+        // One generation per call: the request itself must stay single-shot
+        // and carry a bounded prompt or reference input, whatever the model.
+        if(r.num_images&&(r.num_images.type!=='integer'||r.num_images.minimum!==1||r.num_images.maximum!==1))throw Error('fal_quantity_unbounded');
+        if(r.num_outputs&&(r.num_outputs.type!=='integer'||r.num_outputs.minimum!==1||r.num_outputs.maximum!==1))throw Error('fal_quantity_unbounded');
+        if(!r.prompt&&!r.audio_url&&!r.image_url)throw Error('fal_quantity_unbounded');
+        if(r.prompt&&(r.prompt.type!=='string'||!Number.isSafeInteger(Number(r.prompt.maxLength))||Number(r.prompt.maxLength)<1||Number(r.prompt.maxLength)>5000))throw Error('fal_quantity_unbounded');
+        if(p.maxUnits<1)throw Error('fal_quantity_unbounded');
     }else throw Error('fal_price_unit_unsupported');
 }
 export function priceFalCatalog(policy:Policy,prices:unknown,fx:ReturnType<typeof parseBEACReference>,now=Date.now()):Quote[]{

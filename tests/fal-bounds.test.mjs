@@ -34,6 +34,13 @@ test('audio models bound by spoken characters and stay closed without a text fie
   assert.deepEqual(voice.inputSchema.required,['text']);
   const capped=boundedModel({id:'x/tts',name:'X',kind:'audio',tasks:['audio_speech']},audioSpec({text:{type:'string',maxLength:25000}})).model;
   assert.ok(capped.maxUnits<=10000,'character ceiling capped');
-  const promptOnly={paths:{'/m':{post:{requestBody:{content:{'application/json':{schema:{type:'object',required:['prompt'],properties:{prompt:{type:'string'},music_prompt:{type:'string'}}}}}}}}}};
-  assert.equal(boundedModel({id:'x/music',name:'X',kind:'audio',tasks:['audio_music']},promptOnly).skip,'facturation audio non bornée : aucun champ texte');
+  // Music: one bounded track per call — the unit is one request, and the
+  // live fal price is still verified before any quote.
+  const promptOnly={paths:{'/m':{post:{requestBody:{content:{'application/json':{schema:{type:'object',required:['prompt'],properties:{prompt:{type:'string',maxLength:4000},negative_prompt:{type:'string',maxLength:1000}}}}}}}}}};
+  const music=boundedModel({id:'fal-ai/lyria2',name:'Lyria 2',kind:'audio',tasks:['audio_music']},promptOnly).model;
+  assert.equal(music.unit,'requests');
+  assert.equal(music.maxUnits,1);
+  assert.equal(music.limits.requests,1);
+  const noEntry={paths:{'/m':{post:{requestBody:{content:{'application/json':{schema:{type:'object',required:[],properties:{image_url:{type:'string',maxLength:2048}}}}}}}}}};
+  assert.equal(boundedModel({id:'x/audio',name:'X',kind:'audio',tasks:['audio_speech']},noEntry).skip,'facturation audio non bornée : aucun champ texte ni prompt borné');
 });
