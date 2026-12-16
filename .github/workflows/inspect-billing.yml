@@ -1,0 +1,28 @@
+name: Inspect billing reconciliation (read-only)
+
+# Diagnostic lecture seule de la production D1 : état du rapprochement
+# fournisseur (provider_usage), des réservations (credit_holds), des runs et
+# du tick opérationnel (operations_jobs). Aucun contenu utilisateur, aucune
+# valeur de secret : uniquement des identifiants, statuts, compteurs et
+# horodatages déjà visibles dans la base de métrage.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Billing reconciliation report (read-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.BRAAND_PROVIDER_DEPLOY_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 2ead1748668417f67d184d93a3fd69ec
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Print the reconciliation report
+        run: node scripts/inspect-billing.mjs
