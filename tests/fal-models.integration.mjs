@@ -42,10 +42,20 @@ const clarity=()=>models.approvedModels().find(model=>model.id==='fal-ai/clarity
 assert.equal(clarity().quote.credits,15);
 const before=models.approvedModels().length;await models.removeFalModel(env,'fal-ai/clarity-upscaler');assert.equal(clarity(),undefined,'Removal also hides a model shipped with the code');assert.equal(models.approvedModels().length,before-1);
 await models.ensureApprovedFalModels(env,Date.now()+20*3600000);assert.equal(clarity(),undefined,'Removal survives a reload');
-// Agents enable a discovered model themselves: bounded from fal's schema, priced live, usable at once.
-const enabled=await models.enableFalModel(env,{endpointId:'fal-ai/new-image-model',task:'image'});
-assert.equal(enabled.status,'ready');assert.ok(enabled.credits>0);assert.deepEqual(Object.keys(enabled.inputSchema.properties).sort(),['aspect_ratio','prompt']);
-assert.ok(models.approvedCatalogItems().some(item=>item.id==='fal-ai/new-image-model'),'Immediately in the usable catalog');
-await assert.rejects(models.enableFalModel(env,{endpointId:'fal-ai/unbounded-model',task:'image'}),/en toute sécurité/);
-await assert.rejects(models.enableFalModel(env,{endpointId:'fal-ai/unpriced',task:'image'}),/prix de ce modèle/);
-console.log('PASS fal models: agents enable bounded, live-priced models without an administrator; discovery with prices, admin approval priced from fal and BEAC, catalog merge, fail-closed and repriced quotes');
+// B-09: an agent request never mutates the global catalog. It files an
+// administrator request (bounded, live-priced, traced by the caller) and the
+// model stays unusable until an administrator approves it.
+const requests=[];const fileRequest=async model=>{requests.push(model);return {id:'req-'+requests.length};};
+const catalogBefore=models.approvedModels().map(m=>m.id);
+const enabled=await models.requestFalModel(env,{endpointId:'fal-ai/new-image-model',task:'image'},fileRequest);
+assert.equal(enabled.status,'awaiting_admin');assert.ok(enabled.credits>0);assert.equal(enabled.requestId,'req-1');
+assert.deepEqual(Object.keys(requests[0].inputSchema.properties).sort(),['aspect_ratio','prompt']);
+assert.equal(requests[0].approvedBy,'agent-request');
+assert.deepEqual(models.approvedModels().map(m=>m.id),catalogBefore,'Agent request must not mutate the global catalog');
+assert.ok(!models.approvedCatalogItems().some(item=>item.id==='fal-ai/new-image-model'),'Not usable before administrator approval');
+// A model removed by an administrator is never resurrected by an agent.
+await assert.rejects(models.requestFalModel(env,{endpointId:'fal-ai/clarity-upscaler',task:'image_upscale'},fileRequest),/retiré du catalogue/);
+assert.equal(requests.length,1,'No request filed for a removed model');
+await assert.rejects(models.requestFalModel(env,{endpointId:'fal-ai/unbounded-model',task:'image'},fileRequest),/en toute sécurité/);
+await assert.rejects(models.requestFalModel(env,{endpointId:'fal-ai/unpriced',task:'image'},fileRequest),/prix de ce modèle/);
+console.log('PASS fal models: agent requests go to the administrator queue without mutating or resurrecting the global catalog; discovery with prices, admin approval priced from fal and BEAC, catalog merge, fail-closed and repriced quotes');

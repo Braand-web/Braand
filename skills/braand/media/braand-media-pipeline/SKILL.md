@@ -32,7 +32,7 @@ Séparer les sorties réutilisables des exports de placement. Par exemple, prév
 
 Pour plusieurs créations (variantes, image puis vidéo, UGC, voix, agrandissement, détourage), préparer un seul `plan_media` : jusqu'à 20 étapes, un budget global, une seule approbation de l'utilisateur. Les étapes indépendantes s'exécutent en parallèle ; une étape peut reprendre la sortie d'une étape précédente (`references` avec `fromStep`) ou un fichier de la bibliothèque (`fileId`). Ajouter des critères `review` vérifiables : chaque résultat est contrôlé visuellement, corrigé une fois si besoin, et un modèle équivalent du catalogue prend le relais en cas de refus, toujours sous le budget. Seuls les crédits réellement consommés sont débités.
 
-Si aucun modèle du catalogue ne convient, `discover_media_models` cherche dans tout le catalogue fal.ai, puis `enable_media_model` active le modèle choisi immédiatement (entrées bornées, prix vérifié en direct). La proposition s'affiche dans la discussion avec un bouton « Générer » : dire à l'utilisateur de cliquer dessus, sans ouvrir un autre écran.
+Si aucun modèle du catalogue ne convient, `discover_media_models` cherche dans tout le catalogue fal.ai, puis `enable_media_model` transmet une demande de validation à l’administration (entrées bornées, prix vérifié en direct) ; le modèle n’est utilisable qu’après approbation, donc continuer avec un modèle déjà validé en attendant. La proposition s'affiche dans la discussion avec un bouton « Générer » : dire à l'utilisateur de cliquer dessus, sans ouvrir un autre écran.
 
 La suite décrit la voie pas à pas, utile pour une seule création ou quand chaque étape dépend d'une décision humaine.
 
