@@ -80,7 +80,7 @@ test('client forwards to the service binding, enforces run limits and maps refus
 test('sandbox deployment manifest is isolated, disabled and offline by default',()=>{
  const c=sandboxDeploymentConfig('staging',{},'/braand');
  assert.equal(c.name,'braand-code-sandbox-staging');assert.equal(c.vars.CODE_SANDBOX_ENABLED,'false');assert.equal(c.vars.CODE_SANDBOX_INTERNET,'false');assert.equal(c.workers_dev,false);
- assert.equal(c.containers[0].class_name,'CodeSandbox');assert.equal(c.containers[0].max_instances,25);assert.equal(c.vars.CODE_SANDBOX_EGRESS_HOSTS,'');assert.equal(c.durable_objects.bindings[0].class_name,'CodeSandbox');assert.ok(!('d1_databases' in c)&&!('r2_buckets' in c));
+ assert.equal(c.containers[0].class_name,'CodeSandbox');assert.ok(!('max_instances' in c.containers[0]));assert.equal(c.vars.CODE_SANDBOX_EGRESS_HOSTS,'');assert.equal(c.durable_objects.bindings[0].class_name,'CodeSandbox');assert.ok(!('d1_databases' in c)&&!('r2_buckets' in c));
  assert.equal(c.containers[0].images.sandbox.dockerfile,path.join('/braand','services/code-sandbox/Dockerfile'));
  assert.equal(c.containers[0].images.sandbox.build_context,'/braand');
  assert.equal(sandboxDeploymentConfig('production',{BRAAND_PRODUCTION_CODE_SANDBOX_INTERNET:'true'},'/braand').vars.CODE_SANDBOX_INTERNET,'true');
