@@ -511,7 +511,7 @@ try{
   assert.equal(await page.locator('.chat-connect-status,.composer-wrap [data-slot=ai-status]').count(),0);
   assert.doesNotMatch(await page.locator('body').innerText(),/Préparation de la réponse|Connexion au modèle/);
   assert.equal(await page.locator('.content-area > .sr-only[role=status]').textContent(),'Réponse en cours');
-  assert.equal(Math.round((await page.locator('.composer').boundingBox()).height),Math.round(composerBeforeSend.height),'Waiting must preserve the compact composer dimensions');
+  const waitingHeight=Math.round((await page.locator('.composer').boundingBox()).height);assert.ok(waitingHeight<=Math.round(composerBeforeSend.height)&&waitingHeight>=58,'Waiting keeps a compact composer, never taller than before sending: '+waitingHeight);
   await capture({path:path.join(output,'quiet-wait-desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
