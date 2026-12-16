@@ -44,9 +44,8 @@ html[data-design-system="muse"] .session-unavailable>.button{min-height:44px;fle
   html[data-design-system="muse"] .home-composer textarea{min-height:40px}
   html[data-design-system="muse"] .welcome-trust{margin-top:14px}
 }
-/* Session resilience: composer counter, welcome warning (no cap control). */
+/* Session resilience: composer counter. */
 .composer-counter{font-size:10px;color:var(--color-text-subtle);white-space:nowrap}
-.credit-cap-warning{text-align:center;font-size:11px;line-height:1.5;color:var(--color-text-muted);padding:10px 12px 0;margin:0}
 @media(max-width:640px){.composer-counter{display:none}}
 
 

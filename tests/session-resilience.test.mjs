@@ -5,7 +5,7 @@ import {
   COMPOSIO_READ_TIMEOUT_MS, COMPOSIO_WRITE_TIMEOUT_MS, RUN_DEADLINE_MS,
   CLIENT_API_TIMEOUT_MS, RECOVERY_MAX_MS, MODEL_IDLE_TIMEOUT_MS, MODEL_MAX_MS,
   FAL_STALE_MS, PAYMENT_POLL_MAX_MS, CONVERSATION_HEARTBEAT_MS, COMPOSER_MAX_CHARS,
-  withTimeout, pollDelay, pollingExpired, adaptiveCreditCap, welcomeCapWarning,
+  withTimeout, pollDelay, pollingExpired, adaptiveCreditCap,
   normalizeCreditCap, modelRetryDecision, fetchWithModelRetry,
   uncertainToolSettlement, falStaleDecision, paymentPollDone,
 } from '../lib/session-resilience.mjs';
@@ -52,9 +52,6 @@ test('credit cap adapts to balance and plan; welcome warning over half the gift'
   assert.equal(adaptiveCreditCap({available: 10, plan: 'essential'}), 10);
   assert.equal(adaptiveCreditCap({available: 250, plan: 'pro'}), 50);
   assert.equal(adaptiveCreditCap({available: 600, plan: 'business'}), 50);
-  assert.equal(welcomeCapWarning({selected: 10, plan: null, available: 15}), true);
-  assert.equal(welcomeCapWarning({selected: 10, plan: 'essential', available: 15}), false);
-  assert.equal(welcomeCapWarning({selected: 10, plan: null, available: 80}), false);
   assert.equal(normalizeCreditCap(25), 25);
   assert.equal(normalizeCreditCap(999), 10);
 });
