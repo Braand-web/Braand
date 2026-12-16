@@ -23,6 +23,19 @@ test('sub-agent budget: contract caps, parent ceiling always wins', () => {
   assert.equal(subagentBudgetUnits({parentLimitUnits: 5_000, consumedUnits: 4_950, contractMaxCredits: 10}).ok, false);
 });
 
+test('sub-agent budget: coding floor raises an undersized contract', () => {
+  // Master picked 5 credits for a coding task; the floor raises the cap to
+  // 40 credits (measured: one specialist round costs 7-10, coding needs 4-6).
+  const raised = subagentBudgetUnits({parentLimitUnits: 10_000, consumedUnits: 0, contractMaxCredits: 5, minCapUnits: 4_000});
+  assert.equal(raised.capUnits, 4_000);
+  assert.equal(raised.limitUnits, 4_000);
+  // A floor above what remains is clipped to the remainder.
+  const clipped = subagentBudgetUnits({parentLimitUnits: 2_000, consumedUnits: 1_500, contractMaxCredits: 5, minCapUnits: 4_000});
+  assert.equal(clipped.capUnits, 500);
+  // Without the floor the contract stays as written.
+  assert.equal(subagentBudgetUnits({parentLimitUnits: 10_000, contractMaxCredits: 5}).capUnits, 500);
+});
+
 test('sub-agent budget: default cap keeps three quarters for the parent', () => {
   const bounded = subagentBudgetUnits({parentLimitUnits: 10_000, consumedUnits: 0, defaultCap: true});
   assert.equal(bounded.capUnits, 2_500);
