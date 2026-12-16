@@ -349,3 +349,19 @@ html[data-design-system="muse"] .toast.toast-error .icon-button { flex: 0 0 auto
 @media (max-width:700px){.chat-background-link span{display:none}.chat-background-link{min-width:44px;min-height:44px;justify-content:center}}
 
 html[data-design-system="muse"] .platform-quick-start button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+
+/* Mobile bas de gamme : saisie sans zoom forcé, petits textes lisibles,
+   zones tactiles suffisantes, aucun débordement horizontal. */
+html[data-design-system="muse"] :is(img,video) { max-width: 100%; }
+html[data-design-system="muse"] .message-text :is(a,code) { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  /* 16px minimum : iOS ne zoome plus automatiquement à la saisie. */
+  html[data-design-system="muse"] :is(input,textarea,select) { font-size: 16px; }
+  html[data-design-system="muse"] :is(.composer-disclaimer,.home-footer,.home-footer button,.welcome-trust) { font-size: 11px; }
+  html[data-design-system="muse"] .welcome-description { font-size: var(--text-xs); line-height: 1.7; }
+  html[data-design-system="muse"] :is(.billing-tabs button,.panel-tabs > button,.topbar-files-tab) { min-height: 44px; }
+  html[data-design-system="muse"] .panel-tabs > button { font-size: 11px; }
+  html[data-design-system="muse"] .error-banner .icon-button { width: 36px; height: 36px; }
+  html[data-design-system="muse"] .attachments button { min-width: 32px; min-height: 32px; justify-content: center; }
+  html[data-design-system="muse"] :is(.pricing-compare,.rich-table-scroll) { overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+}
