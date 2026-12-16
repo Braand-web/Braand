@@ -8,3 +8,4 @@ skills/catalog.json text eol=lf
 lib/skills/**/*.generated.mjs text eol=lf
 skills/packs/objects/** binary
 skills/packs/*.json text eol=lf
+skills/delio/** text eol=lf

@@ -5,6 +5,7 @@
 // imported here at the repository-relative path (the image reproduces the same
 // layout under /opt/braand).
 import {CODE_AGENT_SAFE_TOOLS, preToolUseDecision} from '../../../lib/code-agent-guardrails.mjs';
+import {resolveAskDecision} from './approvals.mjs';
 
 const MODEL_NAME=/^claude-(opus-5-5|sonnet-5-5|fable-5-2)$/;
 const id=value=>typeof value==='string'&&value.trim()?value.trim().slice(0,160):null;
@@ -18,6 +19,7 @@ export function readRunnerEnv(env){
   if(!env.ANTHROPIC_BASE_URL||!/^https:\/\//.test(env.ANTHROPIC_BASE_URL))throw new Error('code_agent_proxy_missing');
   const maxTurnsRaw=Number(env.CODE_AGENT_MAX_TURNS);
   const maxTurns=Number.isSafeInteger(maxTurnsRaw)&&maxTurnsRaw>=1&&maxTurnsRaw<=500?maxTurnsRaw:200;
+  const approvalWaitRaw=Number(env.CODE_AGENT_APPROVAL_WAIT_MS);
   return {
     model,
     promptAppend:'',
@@ -25,6 +27,9 @@ export function readRunnerEnv(env){
     workId,
     agentName:id(env.CODE_AGENT_NAME)||'Agent',
     saasName:id(env.CODE_AGENT_SAAS_NAME)||'Braand',
+    approvalWaitMs:Number.isSafeInteger(approvalWaitRaw)&&approvalWaitRaw>0?approvalWaitRaw:null,
+    proxyBaseUrl:env.ANTHROPIC_BASE_URL,
+    sessionToken:typeof env.ANTHROPIC_AUTH_TOKEN==='string'?env.ANTHROPIC_AUTH_TOKEN:'',
   };
 }
 
@@ -48,7 +53,10 @@ export function buildRunnerOptions(e,promptAppend=''){
       const decision=preToolUseDecision(name,input);
       if(decision.decision==='allow')return {behavior:'allow',updatedInput:input};
       if(decision.decision==='deny')return {behavior:'deny',message:decision.reason};
-      return {behavior:'deny',message:'Validation humaine requise pour cet accès réseau : demandez-la dans la conversation, puis relancez la tâche.'};
+      // Network tools wait for the user's decision through the platform proxy
+      // instead of failing: the approval card lands in the conversation.
+      try{return await resolveAskDecision({ANTHROPIC_BASE_URL:e.proxyBaseUrl,ANTHROPIC_AUTH_TOKEN:e.sessionToken},name,input,{waitMs:e.approvalWaitMs??undefined});}
+      catch{return {behavior:'deny',message:'La validation humaine de cet accès réseau n’a pas pu être vérifiée. Expliquez pourquoi cet accès est nécessaire, puis demandez à l’utilisateur de relancer la tâche.'};}
     },
   };
 }

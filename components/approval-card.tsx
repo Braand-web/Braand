@@ -144,3 +144,27 @@ export function SocialReplyCard({replyId,onUpdated}:{replyId:string;onUpdated?:(
   fields={[{label:"Compte",value:reply.account.label}]} content={{label:"Texte exact",text:reply.text}} outcome={outcome} busy={busy} error={error}
   onApprove={()=>void decide("approve")} onReject={()=>void decide("reject")}/>;
 }
+
+const CODE_ACCESS_TITLES:Record<string,string>={WebSearch:"Autoriser Braand à faire une recherche web ?",WebFetch:"Autoriser Braand à lire une page web ?"};
+const CODE_ACCESS_OUTCOMES:Record<string,Outcome>={approved:{tone:"running",label:"Autorisé · En cours…"},consumed:{tone:"done",label:"Autorisé · Utilisé"},rejected:{tone:"refused",label:"Refusé"},expired:{tone:"warning",label:"Demande expirée"}};
+/** The code mode's next network access (WebSearch, WebFetch), decided in the conversation. */
+export function CodeAccessCard({resource,onUpdated}:{resource:Resource;onUpdated?:(result:Resource,decision:"approve"|"reject")=>void}){
+ const [local,setCurrent]=useState(resource),[busy,setBusy]=useState<"approve"|"reject"|null>(null),[error,setError]=useState("");const pending=useRef(false);
+ const current=local.id!==resource.id||resource.version>local.version?resource:local;
+ const data=current.data||{},status=text(data.status)||current.status;
+ const input=data.input&&typeof data.input==="object"&&!Array.isArray(data.input)?data.input as Record<string,unknown>:null;
+ const title=CODE_ACCESS_TITLES[text(data.tool)]||"Autoriser Braand à accéder au réseau ?";
+ const fields:ApprovalField[]=[{label:"Outil",value:text(data.tool)||"Accès réseau"}];
+ if(input)for(const [key,value] of Object.entries(input))if(["string","number"].includes(typeof value)&&String(value).trim())fields.push({label:keyLabel(key),value:String(value).slice(0,200)});
+ const exact=input?JSON.stringify(input,null,2):undefined;
+ const blockedNote=!input?"Approbation bloquée : les paramètres exacts de l’accès sont manquants.":undefined;
+ const decide=async(decision:"approve"|"reject")=>{
+  if(pending.current)return;pending.current=true;setBusy(decision);setError("");
+  try{const result=await api<Resource>("/api/code-approvals/"+encodeURIComponent(current.id),post({decision,version:current.version}));setCurrent(result);onUpdated?.(result,decision);}
+  catch(e){setError(errorText(e));}finally{pending.current=false;setBusy(null);}
+ };
+ const awaiting=["awaiting_approval"].includes(status);
+ return <ApprovalCard icon={<Globe2 size={18}/>} title={title} summary={text(data.summary)||undefined} fields={fields} exact={exact}
+  outcome={awaiting?null:CODE_ACCESS_OUTCOMES[status]||{tone:"warning",label:"État à vérifier"}} busy={busy} error={error} blockedNote={blockedNote}
+  expiresAt={typeof data.expiresAt==="number"?data.expiresAt:undefined} onApprove={()=>void decide("approve")} onReject={()=>void decide("reject")}/>;
+}

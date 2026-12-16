@@ -6,9 +6,9 @@
 import {useEffect,useState,type ReactNode} from "react";
 import {api} from "@/lib/client-api";
 import type {Resource} from "@/lib/contracts";
-import {ConnectorActionCard,SocialBatchCard,SocialReplyCard} from "./approval-card";
+import {ConnectorActionCard,SocialBatchCard,SocialReplyCard,CodeAccessCard} from "./approval-card";
 
-type Decision={kind:"connector_action"|"proposal"|"social_batch"|"social_reply"|"browser_session";id:string};
+type Decision={kind:"connector_action"|"proposal"|"social_batch"|"social_reply"|"browser_session"|"code_access";id:string};
 type Props={conversationId:string|null;shownIds:Set<string>;refreshKey:unknown;renderProposal:(resource:Resource)=>ReactNode;renderBrowser:(id:string)=>ReactNode;onChange:()=>void};
 
 function ResourceCard({id,render}:{id:string;render:(resource:Resource)=>ReactNode}){
@@ -39,6 +39,7 @@ export function ConversationDecisions({conversationId,shownIds,refreshKey,render
  if(!visible.length)return null;
  return <section className="conversation-decisions" aria-label="Décisions en attente dans cette discussion">
   {visible.map(item=>item.kind==="connector_action"?<ResourceCard key={item.id} id={item.id} render={resource=><ConnectorActionCard resource={resource} onUpdated={onChange}/>}/>
+   :item.kind==="code_access"?<ResourceCard key={item.id} id={item.id} render={resource=><CodeAccessCard resource={resource} onUpdated={onChange}/>}/>
    :item.kind==="proposal"?<ResourceCard key={item.id} id={item.id} render={renderProposal}/>
    :item.kind==="social_batch"?<SocialBatchCard key={item.id} batchId={item.id} onUpdated={onChange}/>
    :item.kind==="social_reply"?<SocialReplyCard key={item.id} replyId={item.id} onUpdated={onChange}/>

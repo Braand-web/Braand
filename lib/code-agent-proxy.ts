@@ -13,6 +13,7 @@ import {usageUnits} from './billing-core.mjs';
 import {estimateInputTokens, generationCost, requestCostUnits} from './llm';
 import {currentPricingRate} from './model-pricing';
 import {verifyCodeAgentSession, codeAgentRunnerEnv, signCodeAgentSession, CODE_AGENT_MODELS} from './code-agent-session.mjs';
+import {requestNetworkAccess, codeAccessStatus} from './code-agent-approvals';
 
 type ProxyConfig={CODE_AGENT_PROXY_SECRET?:string;CODE_AGENT_PROVIDER?:string;CODE_AGENT_ANTHROPIC_API_KEY?:string;CODE_AGENT_OPENROUTER_API_KEY?:string;ANTHROPIC_API_KEY?:string;OPENROUTER_API_KEY?:string;CODE_AGENT_RATE_JSON?:string;ANTHROPIC_RATE_JSON?:string;OPENROUTER_RATE_JSON?:string;LLM_PROVIDER?:string};
 type ProxyEnv=ProxyConfig&{DB?:unknown};
@@ -98,19 +99,35 @@ const consumedUnits=async(holdId:string,rate:ModelRate)=>{
 
 // The launcher for one code-mode task: reserve the budget hold, mint the
 // session and return exactly what the container receives — no secret among it.
-export async function startCodeAgentTask(who:BillingIdentity,p:{conversationId:string;workId:string;model:string;credits:number;proxyBaseUrl:string;agentName:string;saasName:string;prompt3B:string;maxTurns?:number}){
+export async function startCodeAgentTask(who:BillingIdentity,p:{conversationId:string;workId:string;model:string;credits:number;proxyBaseUrl:string;agentName:string;saasName:string;prompt3B:string;maxTurns?:number;approvalWaitMs?:number}){
   if(!CODE_AGENT_MODELS.includes(p.model))throw new AppError('Modèle du mode code inconnu.',400,'code_agent_model_unknown');
   const hold=await reserve(who,'code-agent:'+p.workId,Math.round(p.credits*100),{upToAvailable:true});
   const session={tenant:who.tenant,organization:who.organization,userId:who.user.userId,conversationId:p.conversationId,workId:p.workId,holdId:hold.id,model:p.model,budgetUnits:hold.units};
   const env=config() as ProxyConfig;
   const token=await signCodeAgentSession(session,env.CODE_AGENT_PROXY_SECRET||'');
-  return {session,holdId:hold.id,containerEnv:codeAgentRunnerEnv({session,token,proxyBaseUrl:p.proxyBaseUrl,agentName:p.agentName,saasName:p.saasName,maxTurns:p.maxTurns??200}),stdinTask:{promptAppend:p.prompt3B}};
+  return {session,holdId:hold.id,containerEnv:codeAgentRunnerEnv({session,token,proxyBaseUrl:p.proxyBaseUrl,agentName:p.agentName,saasName:p.saasName,maxTurns:p.maxTurns??200,approvalWaitMs:p.approvalWaitMs}),stdinTask:{promptAppend:p.prompt3B}};
 }
 
 export async function handleCodeAgentProxy(request:Request,env:ProxyEnv,now=Date.now()):Promise<Response>{
   try{
-    if(request.method!=='POST')return apiError(405,'invalid_request_error','POST attendu.');
     const url=new URL(request.url),path=url.pathname.replace(/\/+$/,'');
+    // The approval round-trip rides the same session token and base URL as
+    // the protocol: create/claim on POST, status on GET. Nothing else.
+    if(path.endsWith('/v1/approvals')){
+      const session=await verifyCodeAgentSession(bearer(request),env.CODE_AGENT_PROXY_SECRET||'',now);
+      if(!session)return apiError(401,'authentication_error','Jeton de session du mode code invalide ou expiré.');
+      if(request.method==='POST'){
+        let body:unknown;try{body=await request.json();}catch{throw new AppError('Corps de la demande invalide.',400);}
+        const parsed=body&&typeof body==='object'?(body as {tool?:unknown;input?:unknown}):{};
+        if(typeof parsed.tool!=='string')throw new AppError('Outil de la demande requis.',400);
+        if(!(parsed.input&&typeof parsed.input==='object')||JSON.stringify(parsed.input).length>4096)throw new AppError('Paramètres de la demande invalides.',400);
+        const state=await requestNetworkAccess(session,{tool:parsed.tool,input:parsed.input as Record<string,unknown>},now);
+        return Response.json(state,{headers:{'Cache-Control':'private, no-store'}});
+      }
+      if(request.method==='GET')return Response.json(await codeAccessStatus(session,url.searchParams.get('id')||'',now),{headers:{'Cache-Control':'private, no-store'}});
+      return apiError(405,'invalid_request_error','POST ou GET attendu.');
+    }
+    if(request.method!=='POST')return apiError(405,'invalid_request_error','POST attendu.');
     // Only the protocol suffix reaches upstream — the route mount never does.
     const suffix=path.match(/\/v1\/messages(?:\/count_tokens)?$/)?.[0];
     if(!suffix)return apiError(404,'not_found_error','Chemin inconnu.');
