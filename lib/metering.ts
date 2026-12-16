@@ -9,6 +9,7 @@ import {routedRequest,normalizedResponses,anthropicBody} from './model-client';
 import {ensureModelPricing,currentPricingRate} from './model-pricing';
 import {toolUsage} from './tool-usage';
 import {recordRoutingDecision,settleRoutingDecision,enforceEscalationApproval} from './routing-journal';
+import {MODEL_IDLE_TIMEOUT_MS,MODEL_MAX_MS,fetchWithModelRetry,uncertainToolSettlement} from './session-resilience.mjs';
 export type {ModelRate} from './model-protocol';
 export type RunBudget={connectorReceipt?:{id:string;data:string;truncated:boolean};referenceProjectIds?:string[];uiContext?:string|null;creditContext?:string|null;who:BillingIdentity;holdId:string;limit:number;runId:string;rate:ModelRate;videoMotionPreferred?:boolean;workId?:string;workStepId?:string;workContext?:string;beforeTool?:()=>Promise<void>;beforeModel?:()=>Promise<void>};
 export type RunSettlementBudget=Pick<RunBudget,'runId'|'holdId'>&{rate?:ModelRate};
@@ -106,9 +107,20 @@ export async function reconcileOpenRouterUsage(organization?:string,limit=10){
   if(run&&run.status!=='streaming')await finishRunBudget({runId:row.run_id,holdId:row.hold_id,rate});
  }catch{/* The real cost stays unresolved; never resubmit a generation. */}}
  // A tool cost that can no longer be reconciled must not lock the wallet
- // forever. Ten minutes after the run ends, charge its known ceiling (the
- // maximum it could have cost) so the hold can settle and the balance frees up.
- await db().prepare("UPDATE agent_tool_usage SET status='complete',actual_units=ceiling_units WHERE status IN ('pending','unknown') AND created_at<? AND EXISTS(SELECT 1 FROM runs r WHERE r.id=agent_tool_usage.run_id AND r.status IN ('failed','partial','cancelled','completed'))"+(organization?' AND hold_id IN (SELECT id FROM credit_holds WHERE organization_id=?)':'')).bind(...(organization?[Date.now()-600000,organization]:[Date.now()-600000])).run();
+ // forever, and must not be billed at its ceiling either: the ceiling is
+ // charged only when the effect is confirmed (confirmToolUsage / receipt
+ // reconciliation above). Ten minutes after the run ends, an unconfirmed
+ // tool is refunded (0 units) with a visible history line, so the hold can
+ // settle and the balance frees up.
+ const staleTools=await db().prepare("SELECT t.id,t.ceiling_units,t.hold_id,h.organization_id FROM agent_tool_usage t JOIN credit_holds h ON h.id=t.hold_id WHERE t.status IN ('pending','unknown') AND t.created_at<? AND EXISTS(SELECT 1 FROM runs r WHERE r.id=t.run_id AND r.status IN ('failed','partial','cancelled','completed'))"+(organization?' AND h.organization_id=?':'')+' LIMIT 50').bind(...(organization?[Date.now()-600000,organization]:[Date.now()-600000])).all<{id:string;ceiling_units:number;hold_id:string;organization_id:string}>();
+ for(const tool of staleTools.results){
+  const settlement=uncertainToolSettlement({effectConfirmed:false,ceilingUnits:tool.ceiling_units});
+  const claimed=await db().prepare("UPDATE agent_tool_usage SET status=?,actual_units=? WHERE id=? AND status IN ('pending','unknown')").bind(settlement.status,settlement.actualUnits,tool.id).run();
+  if(!claimed.meta.changes)continue;
+  // History line (idempotent id): the refund is visible in the wallet
+  // movements, attached to a lot of the hold when one exists.
+  await db().prepare("INSERT OR IGNORE INTO credit_ledger(id,organization_id,lot_id,kind,units,reference,created_at) SELECT ?,?,id,'tool_refund',?,?,? FROM credit_lots WHERE organization_id=? ORDER BY created_at,id LIMIT 1").bind('tool-refund:'+tool.id,tool.organization_id,tool.ceiling_units,'tool-uncertain:'+tool.id,Date.now(),tool.organization_id).run().catch(()=>undefined);
+ }
  // A worker can stop after recording the receipt, or after marking a run
  // cancelled, before its finally block settles the hold. Retry terminal holds
  // independently of whether a provider receipt still needs reconciliation.
@@ -119,21 +131,15 @@ export async function reconcileOpenRouterUsage(organization?:string,limit=10){
  await db().prepare("UPDATE resources SET status='saved',updated_at=? WHERE id IN (SELECT c.id FROM resources c WHERE c.kind='conversation' AND c.status='streaming' AND c.updated_at<? AND EXISTS(SELECT 1 FROM runs r WHERE r.conversation_id=c.id AND r.workspace_id=c.workspace_id AND r.status IN ('completed','failed','partial','cancelled')) AND NOT EXISTS(SELECT 1 FROM runs r WHERE r.conversation_id=c.id AND r.workspace_id=c.workspace_id AND r.status='streaming') LIMIT 50)").bind(Date.now(),Date.now()-300000).run();
  return {checked:rows.results.length};
 }
-// A provider can refuse a call for a few seconds: rate limit (429) or
-// overload (529). Such a refusal generates and bills nothing, so the same
-// request is sent again after a short wait, honouring Retry-After. Other 5xx
-// may hide a started generation and are never resent (reconciliation decides).
-export const MODEL_RETRY_STATUSES=new Set([429,529]);
-export async function fetchWithRetry(url:string,init:RequestInit,{attempts=4,wait=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))}:{attempts?:number;wait?:(ms:number)=>Promise<void>}={}){
- for(let attempt=1;;attempt++){
-  const response=await fetch(url,init);
-  if(!MODEL_RETRY_STATUSES.has(response.status)||attempt>=attempts||init.signal?.aborted)return response;
-  const header=Number(response.headers.get('retry-after')),delay=Math.min(10000,Number.isFinite(header)&&header>0?header*1000:[1500,4000,8000][attempt-1]??8000);
-  await response.body?.cancel().catch(()=>undefined);
-  await wait(delay);
-  if(init.signal?.aborted)return response;
- }
-}
+// A provider can refuse a call for a few seconds: rate limit (429),
+// unavailable (503) or overload (529). Such a refusal, answered before any
+// token, generates and bills nothing, so the same request is sent again
+// after a short wait, honouring Retry-After — inside the same budget claim,
+// never a second reservation. A network failure is retried once, only when
+// nothing was received. Other 5xx may hide a started generation and are
+// never resent (reconciliation decides).
+export const MODEL_RETRY_STATUSES=new Set([429,503,529]);
+export const fetchWithRetry=(url:string,init:RequestInit,options?:{attempts?:number;wait?:(ms:number)=>Promise<void>;fetchImpl?:typeof fetch})=>fetchWithModelRetry(url,init,options);
 export async function meteredModel(b:RunBudget,role:string,url:string,init:RequestInit,selected?:RoutedModel,originalBody?:Record<string,unknown>){
  const auxiliary=await toolUsage(b.holdId);
  if(auxiliary.unresolved)throw new AppError('Un coût d’outil attend un rapprochement.',409,'tool_usage_unknown');
@@ -143,7 +149,7 @@ export async function meteredModel(b:RunBudget,role:string,url:string,init:Reque
  let inputTokens:number;
  if(connection.provider==='openrouter'||connection.provider==='openai')inputTokens=estimateInputTokens(body);
  else{
-  const counter=await fetch('https://api.anthropic.com/v1/messages/count_tokens',{method:'POST',headers:init.headers,body:JSON.stringify(countBody),signal:init.signal});
+  const counter=await fetch('https://api.anthropic.com/v1/messages/count_tokens',{method:'POST',headers:init.headers,body:JSON.stringify(countBody),signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000)});
   if(!counter.ok)throw new AppError('Impossible de vérifier le budget de contexte.',503);
   const count=modelRecordSchema.parse(await counter.json());if(typeof count.input_tokens!=='number'||!Number.isSafeInteger(count.input_tokens)||count.input_tokens<0)throw new AppError('Estimation du contexte indisponible.',503);inputTokens=count.input_tokens;
  }
@@ -180,12 +186,18 @@ export async function meteredModel(b:RunBudget,role:string,url:string,init:Reque
   await enforceEscalationApproval({...journalCtx,userId:b.who.user.userId});
   journalId=await recordRoutingDecision(journalCtx);
  }
- const controller=new AbortController(),signal=init.signal?AbortSignal.any([init.signal,controller.signal,AbortSignal.timeout(120000)]):AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]);
+ const aborter=new AbortController(),capSignal=AbortSignal.timeout(MODEL_MAX_MS);
+ // Inactivity bound (45 s without any provider event) under a 300 s ceiling,
+ // replacing the old flat 120 s that killed long legitimate generations.
+ let idleTimer:ReturnType<typeof setTimeout>|undefined,idleHit=false;
+ const armIdle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{idleHit=true;aborter.abort();},MODEL_IDLE_TIMEOUT_MS);};
+ const disarmIdle=()=>clearTimeout(idleTimer);
+ const signal=init.signal?AbortSignal.any([init.signal,aborter.signal,capSignal]):AbortSignal.any([aborter.signal,capSignal]);
  init=selected?routedRequest(selected,body,signal).init:{...init,body:JSON.stringify(body),signal};
  const id=uid(),claimed=await db().prepare("INSERT INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,rate,created_at) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM provider_usage WHERE hold_id=? AND status IN ('pending','unknown')) AND (SELECT COUNT(*) FROM provider_usage WHERE hold_id=?)=? AND NOT EXISTS(SELECT 1 FROM agent_tool_usage WHERE hold_id=? AND status IN ('pending','unknown'))").bind(id,b.who.organization,b.who.tenant,b.runId,b.holdId,connection.provider,role,JSON.stringify({...rate,inputEstimate:inputTokens,inputMethod:connection.provider==='anthropic'?'anthropic_count_tokens':'conservative_estimate',...(selected?{routingTask:selected.routing.task,escalation:selected.routing.escalation}:{} )}),Date.now(),b.holdId,b.holdId,used.results.length,b.holdId).run();
  if(!claimed.meta.changes)throw new AppError('Le budget est utilisé par un autre appel ou attend un rapprochement.',409,'model_budget_busy');
- let response:Response;try{response=await fetchWithRetry(url,init);}catch(error){await db().prepare("UPDATE provider_usage SET status='unknown' WHERE id=?").bind(id).run();throw error;}
- if(!response.ok||!response.body){await db().prepare("UPDATE provider_usage SET status=? WHERE id=?").bind(response.status>=500?'unknown':'rejected',id).run();await settleRoutingDecision(journalId,{status:response.status>=500?'unknown':'rejected'});return response;}
+ let response:Response;armIdle();try{response=await fetchWithRetry(url,init);}catch(error){disarmIdle();await db().prepare("UPDATE provider_usage SET status='unknown' WHERE id=?").bind(id).run();if(idleHit)throw new AppError('Le modèle n’a rien renvoyé pendant 45 secondes. Votre demande est conservée : réessayez.',504,'model_idle_timeout');if(capSignal.aborted)throw new AppError('Le modèle a dépassé sa limite de 5 minutes. Votre demande est conservée : réessayez ou simplifiez-la.',504,'model_timeout');throw error;}
+ if(!response.ok||!response.body){disarmIdle();const refused=MODEL_RETRY_STATUSES.has(response.status)||response.status<500;await db().prepare("UPDATE provider_usage SET status=? WHERE id=?").bind(refused?'rejected':'unknown',id).run();await settleRoutingDecision(journalId,{status:refused?'rejected':'unknown'});return response;}
  let generationId=response.headers.get('x-generation-id');
  await db().prepare('UPDATE provider_usage SET request_id=? WHERE id=?').bind(connection.provider==='openrouter'?generationId:response.headers.get(connection.provider==='openai'?'x-request-id':'request-id'),id).run();
  const iterator=(selected?.provider==='openai'?normalizedResponses(response.body,selected):parseSSE(response.body))[Symbol.asyncIterator](),encoder=new TextEncoder();let usage:ModelUsage={},complete=false,finished=false;const latencyStarted=Date.now();let firstTextAt:number|null=null;
@@ -198,13 +210,13 @@ export async function meteredModel(b:RunBudget,role:string,url:string,init:Reque
   await settleRoutingDecision(journalId,{status:complete?'complete':estimated?'estimated':'unknown',actualUnits,costXaf:cost});
   try{await db().prepare('INSERT INTO model_latency_samples(id,model,provider,duration_ms,first_text_ms,status,created_at) VALUES (?,?,?,?,?,?,?)').bind(uid(),connection.model,connection.provider,Date.now()-latencyStarted,firstTextAt===null?null:firstTextAt-latencyStarted,complete?'complete':'interrupted',Date.now()).run();}catch{/* table absente avant migration 0032 : la latence ne bloque jamais une réponse */}};
  const stream=new ReadableStream({async pull(controller){try{
-  const item=await iterator.next();if(item.done){await save();controller.close();return;}
+  const item=await iterator.next();if(item.done){disarmIdle();await save();controller.close();return;}armIdle();
   const event=modelEventSchema.parse(item.value.data);
  if(event.type==='message_start'){const message=event.message===undefined?{}:modelRecordSchema.parse(event.message);if(selected&&message.model!==selected.model&&!(selected.provider==='openrouter'&&message.model===REASONING_MODELS[selected.key].model))throw new AppError('Le modèle fournisseur ne correspond pas au tarif autorisé.',409,'usage_unknown');if(connection.provider==='openrouter'&&typeof message.id==='string'&&/^gen-[a-zA-Z0-9_-]+$/.test(message.id)){if(generationId&&generationId!==message.id)throw new AppError('Identifiant de consommation incohérent.',409,'usage_unknown');generationId=message.id;await db().prepare('UPDATE provider_usage SET request_id=? WHERE id=?').bind(generationId,id).run();}usage={...(message.usage===undefined?{}:modelRecordSchema.parse(message.usage))};}
   if(event.type==='message_delta'&&event.usage)usage={...usage,...modelRecordSchema.parse(event.usage)};
   if(firstTextAt===null&&JSON.stringify(event).includes('text_delta'))firstTextAt=Date.now();
   if(event.type==='message_stop'){complete=true;await save();}
   controller.enqueue(encoder.encode('event: '+(item.value.event||event.type)+'\ndata: '+JSON.stringify(event)+'\n\n'));
- }catch(error){await save();controller.error(error);}},async cancel(){controller.abort();await save();await iterator.return?.();}});
+ }catch(error){disarmIdle();await save();controller.error(idleHit?new AppError('Le modèle est resté silencieux 45 secondes, la réponse a été interrompue. Les étapes terminées sont conservées : écrivez « continue » pour reprendre.',504,'model_idle_timeout'):capSignal.aborted?new AppError('Le modèle a dépassé sa limite de 5 minutes. Les étapes terminées sont conservées : écrivez « continue » pour reprendre.',504,'model_timeout'):error);}},async cancel(){disarmIdle();aborter.abort();await save();await iterator.return?.();}});
  return new Response(stream,{status:response.status,headers:response.headers});
 }

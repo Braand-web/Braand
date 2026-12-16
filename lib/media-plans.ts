@@ -176,7 +176,7 @@ async function pollStep(resource:Resource,payload:PlanPayload,step:Step,state:St
   const result=await falResult(last.model,last.requestId!);
   if(isFalTerminalFailure(result.status))return failAttempt(resource,payload,step,state,last,'Le fournisseur a interrompu cette génération ('+result.status+') : crédits remboursés.');
   if(result.status!=='COMPLETED'){
-   if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Génération sans résultat après 24 h : crédits remboursés, aucun nouvel envoi automatique.');
+   if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Génération sans résultat après 2 h sans progression : crédits remboursés, aucun nouvel envoi automatique.');
    return false;
   }
   output=result.output;
@@ -184,7 +184,7 @@ async function pollStep(resource:Resource,payload:PlanPayload,step:Step,state:St
   if(error instanceof AppError&&error.code==='fal_request_unknown')return failAttempt(resource,payload,step,state,last,'Génération introuvable chez le fournisseur : crédits remboursés.');
   // Transient provider/network failure: keep the attempt submitted and let
   // the next tick poll again, bounded by the same maximum age.
-  if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Fournisseur injoignable depuis 24 h : crédits remboursés, aucun nouvel envoi automatique.');
+  if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Fournisseur injoignable depuis 2 h : crédits remboursés, aucun nouvel envoi automatique.');
   return false;
  }
  const urls=mediaOutputURLs(output);

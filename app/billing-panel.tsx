@@ -7,6 +7,7 @@ import {CreditsView,PaymentsView,RechargeView,TeamView} from './billing-sections
 import styles from './billing-panel.module.css';
 import {LoadingSkeleton} from "@/components/ds/loading";
 import {orderResult,payQuote,startCheckout} from "@/lib/billing-checkout";
+import {PAYMENT_POLL_MAX_MS,pollDelay,pollingExpired,paymentPollDone} from "@/lib/session-resilience.mjs";
 type BillingCycle='period'|'annual';
 type Catalog={annualAvailable?:boolean;checkoutMode?:'hosted'|'invoiced';plans:Record<PlanId,BillingPlan>;packs:{quantity:number;amount:number}[];custom:null;tax?:{mode?:'exclusive'|'inclusive';configured:boolean};free:{credits:number;days:number;enabled:boolean};readiness:{enabled:boolean}};
 type Entry={id:string;kind:string;created_at:number;units:number;reference?:string};
@@ -45,7 +46,33 @@ function BillingPanelContent({onSignIn,onChange,embedded=false,initialTab,onTeam
  const signInHref='/auth/sign-in?return_to='+encodeURIComponent(returnTo);
  const load=useCallback(()=>api<Catalog>('/api/billing/catalog').then(async offers=>{setCatalog(offers);setError('');const [s,o,u]=await Promise.all([api<Summary>('/api/billing/summary'),api<Organization>('/api/billing/organization'),api<{entries:Entry[];daily?:CreditDay[];restricted?:boolean;asOf?:number}>('/api/billing/usage')]);setSummary(s);setOrg(o);setEntries(u.entries||[]);setDaily(u.daily||[]);setUsageAsOf(u.asOf);setUsageRestricted(!!u.restricted);setGuest(false);}).catch((e:unknown)=>{if(e instanceof Error&&'status' in e&&e.status===401)setGuest(true);else setError(message(e));}).finally(()=>setRefreshing(false)),[]);
  useEffect(()=>{void load();},[load]);
- useEffect(()=>{if(teamOnly||!summary||returnChecked.current)return;returnChecked.current=true;const id=new URL(location.href).searchParams.get('billingOrder');if(id){void api<Order>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true').then(o=>{setTab('history');setNotice(o.status==='fulfilled'?'Paiement confirmé. Vos droits sont disponibles.':'Paiement enregistré : '+(statuses[o.status]||o.status)+'.');void load();onChange?.();}).catch(e=>setError(message(e)));}},[summary,load,onChange,teamOnly]);
+ useEffect(()=>{if(teamOnly||!summary||returnChecked.current)return;returnChecked.current=true;const id=new URL(location.href).searchParams.get('billingOrder');if(!id)return;
+  // Return from the payment page: verification is polled with backoff for
+  // up to 5 minutes (the provider confirmation often lands seconds after
+  // the redirect) instead of a single check that can miss it. Server-side
+  // payment flow is unchanged; this only re-reads the order status.
+  let disposed=false;const startedAt=Date.now();
+  const poll=async(attempt:number):Promise<void>=>{
+   try{
+    const o=await api<Order>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true');
+    if(disposed)return;
+    setTab('history');
+    if(o.status==='fulfilled'){setNotice('Paiement confirmé. Vos droits sont disponibles.');void load();onChange?.();return;}
+    if(paymentPollDone(o.status)){setNotice('Paiement enregistré : '+(statuses[o.status]||o.status)+'.');void load();onChange?.();return;}
+    if(pollingExpired(startedAt,Date.now(),PAYMENT_POLL_MAX_MS)){setNotice('Paiement en cours de confirmation. Actualisez dans quelques minutes ou vérifiez-le depuis l’historique.');void load();return;}
+    setNotice('Confirmation du paiement en cours…');
+    await new Promise(resolve=>setTimeout(resolve,pollDelay(attempt,{base:2000,max:15000})));
+    if(!disposed)await poll(attempt+1);
+   }catch(e){
+    if(disposed)return;
+    if(pollingExpired(startedAt,Date.now(),PAYMENT_POLL_MAX_MS)){setError(message(e));return;}
+    await new Promise(resolve=>setTimeout(resolve,pollDelay(attempt,{base:2000,max:15000})));
+    if(!disposed)await poll(attempt+1);
+   }
+  };
+  void poll(0);
+  return ()=>{disposed=true;};
+ },[summary,load,onChange,teamOnly]);
  const act=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e:unknown){setError(message(e));}finally{setBusy(false);}};
  const choose=(input:Record<string,unknown>)=>void act(async()=>{if(guest){location.assign(new URL(signInHref,location.origin).href);return;}const result=await startCheckout(input,catalog?.checkoutMode);if(result.step==='redirect'){location.assign(result.url);return;}if(result.step==='order'){setTab('history');setNotice(statuses[result.order.status]||result.order.status);await load();return;}key.current=result.idempotencyKey;setQuote(result.quote as unknown as Quote);});
  const pay=()=>void act(async()=>{if(!quote)return;const result=orderResult(await payQuote(quote.id,key.current));if(result.step==='redirect')location.assign(result.url);else if(result.step==='order'){setNotice(statuses[result.order.status]||result.order.status);setQuote(undefined);await load();}});
