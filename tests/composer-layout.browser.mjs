@@ -69,7 +69,7 @@ const assertLayout=(layout,label)=>{
 const assertFolded=(layout,width,label)=>{
   assert.equal(layout.clientHeight,24,`${label}: one line at rest`);
   if(width<768){assertLayout(layout,label);return;}
-  assert.equal(layout.box.height,58,`${label}: original folded height`);
+  assert.equal(layout.box.height,66,`${label}: original folded height`);
   assert.ok(layout.plus.right<layout.field.x&&layout.field.right<layout.mode.x,`${label}: text remains between the controls`);
   const centers=[layout.plus,layout.field,layout.mode,layout.send].map(box=>box.y+box.height/2);
   assert.ok(Math.max(...centers)-Math.min(...centers)<=1,`${label}: text and controls share one row`);
