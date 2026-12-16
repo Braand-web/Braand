@@ -202,6 +202,7 @@ try{
   };
   await page.addInitScript(()=>{window.__copyFail=false;window.__copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{if(window.__copyFail)throw new Error('Clipboard denied');window.__copied.push(text);}}});});
   await page.goto(origin);await page.getByRole('textbox',{name:'Votre demande à Braand'}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.account-credit-row > small')?.textContent==='200 disponibles');
   assert.equal(await page.locator('.account-credit-row > small').innerText(),'200 disponibles');
   assert.equal(await page.locator('.account-reserved-credits').count(),0,'no reserved-credits line in the account selector');
   await capture({path:path.join(output,'credit-reservation-desktop.png'),fullPage:true});
