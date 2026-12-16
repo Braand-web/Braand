@@ -17,7 +17,7 @@ await build({entryPoints:[path.join(root,'app/api/resources/[id]/route.ts')],out
  export async function getResource(tenant,id){const resource=globalThis.__campaignTest.resources.get(id);if(!resource||resource.workspace_id!==tenant)fail('Introuvable',404);return structuredClone(resource);}
  export const getClientResource=getResource;
  export async function updateResource(tenant,id,version,patch){const current=await getResource(tenant,id);if(version!==current.version)fail('Version modifiée',409);globalThis.__campaignTest.updates.push({tenant,id,version,patch});const next={...current,...patch,version:version+1};globalThis.__campaignTest.resources.set(id,next);return next;}
- export async function auditLog(...args){globalThis.__campaignTest.audit.push(args);}export function db(){throw Error('Unexpected database operation');}
+ export async function auditLog(...args){globalThis.__campaignTest.audit.push(args);}export function db(){throw Error('Unexpected database operation');}export async function createResource(){throw Error('Unexpected resource creation');}export async function list(){return [];}
  export function failure(error){return Response.json({error:error.message},{status:error.status||400});}
  `}));
 }}]});

@@ -31,6 +31,7 @@ await build({entryPoints:[path.join(root,'lib/media-jobs.ts')],outfile:out,bundl
    export function failure(e){throw e;}
    export async function auditLog(tenant,actor,action,target,detail){f.audits.push({tenant,actor,action,target,detail});}
    export async function getResource(t,id){const r=f.resources.get(id);if(!r)throw Error('missing '+id);return structuredClone(r);}
+   export async function createResource(tenant,kind,title,data,status){const id='res-'+(++n);const r={id,workspace_id:tenant,kind,title,data,status,version:1};f.resources.set(id,r);return structuredClone(r);}
    export async function updateResource(t,id,version,patch){const r=f.resources.get(id);Object.assign(r,patch.data?{data:patch.data}:{},patch.status?{status:patch.status}:{});r.version++;return structuredClone(r);}`,
   'media-assets':`export async function persistMedia(){}`,
   work:`export async function wakeWorkForResource(){}`,

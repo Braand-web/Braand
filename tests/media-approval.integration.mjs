@@ -17,7 +17,7 @@ await build({entryPoints:[path.join(root,'app/api/proposals/[id]/route.ts')],out
  export const config=()=>f.env;
  export async function authorize(){if(!f.allowed)throw Object.assign(new Error('Approval denied'),{status:403,code:'forbidden'});}
  export async function identity(){await authorize();return {user:{userId:'user'},tenant:'workspace',organization:'organization'};}
- export const db=()=>({prepare(sql){return {bind(){return this;},async first(){return null;},async run(){return {meta:{changes:1}};}};}});
+ export const db=()=>({prepare(sql){return {bind(){return this;},async first(){return sql.includes('api_rate_limits')?{count:1}:null;},async run(){return {meta:{changes:1}};}};}});
  export async function getResource(tenant){if(tenant!=='workspace')throw Error('Scope');return f.resource;}
  export async function updateResource(){return f.resource;}
  export async function auditLog(){}
