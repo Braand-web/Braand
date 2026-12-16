@@ -54,3 +54,6 @@ html[data-design-system="muse"] .session-unavailable>.button{min-height:44px;fle
 
 /* Waiting must not shrink the composer: stable compact height on desktop. */
 @media (min-width:641px){html[data-design-system="muse"] .composer{min-height:86px}}
+
+/* Mobile composer tools wrap instead of pushing the send button off-screen. */
+@media (max-width:640px){html[data-design-system="muse"] .composer-tools{flex-wrap:wrap;row-gap:6px}html[data-design-system="muse"] .composer-right{margin-left:auto}}
