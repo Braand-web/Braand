@@ -102,6 +102,7 @@ const STUB_SCHEMA = {
   operations_alerts: "category TEXT, status TEXT, observations INTEGER, last_seen_at INTEGER",
   connections: "provider TEXT, expires_at INTEGER",
   connector_sessions: "mode TEXT",
+  connector_policy_events: "toolkit TEXT, tool_slug TEXT, decision TEXT, reason TEXT, enforced INTEGER, created_at INTEGER",
   browser_sessions: "status TEXT, active INTEGER, created_at INTEGER",
 };
 
