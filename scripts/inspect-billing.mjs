@@ -26,8 +26,8 @@ const QUERIES = [
   ['jobs', "SELECT id,name,status,error_code,datetime(created_at/1000,'unixepoch') AS created,datetime(updated_at/1000,'unixepoch') AS updated FROM operations_jobs ORDER BY created_at DESC LIMIT 8"],
   ['provider_usage_recent', "SELECT provider,role,status,request_id IS NOT NULL AS has_request,cost_xaf IS NOT NULL AS has_cost,datetime(created_at/1000,'unixepoch') AS created FROM provider_usage ORDER BY created_at DESC LIMIT 10"],
   ['provider_usage_by_status', "SELECT status, COUNT(*) AS n, MAX(datetime(created_at/1000,'unixepoch')) AS newest FROM provider_usage GROUP BY status"],
-  ['holds', "SELECT id,status,units,reference,datetime(created_at/1000,'unixepoch') AS created,datetime(updated_at/1000,'unixepoch') AS updated FROM credit_holds ORDER BY created_at DESC LIMIT 8"],
-  ['runs', "SELECT id,status,error_code IS NOT NULL AS has_error,datetime(created_at/1000,'unixepoch') AS created,datetime(updated_at/1000,'unixepoch') AS updated FROM runs ORDER BY created_at DESC LIMIT 8"],
+  ['holds', "SELECT id,status,units,actual,reference,datetime(created_at/1000,'unixepoch') AS created FROM credit_holds ORDER BY created_at DESC LIMIT 8"],
+  ['runs', "SELECT id,status,error IS NOT NULL AS has_error,datetime(created_at/1000,'unixepoch') AS created,datetime(updated_at/1000,'unixepoch') AS updated FROM runs ORDER BY created_at DESC LIMIT 8"],
 ];
 
 async function main() {
