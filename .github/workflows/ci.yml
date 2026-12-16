@@ -157,9 +157,16 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           node scripts/prepare-production-deploy.mjs
-          npx --no-install wrangler d1 migrations list DB --remote --config .wrangler/deploy/production-live.json
-          npx --no-install wrangler d1 migrations apply DB --remote --config .wrangler/deploy/production-live.json
+          # The deploy token has no D1 permission (wrangler d1 migrations
+          # fails with code 7403): migrations run through the Worker's own
+          # D1 binding via a one-shot secret, deleted right after.
+          MIGRATION_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$MIGRATION_TOKEN"
+          printf '%s' "$MIGRATION_TOKEN" | npx --no-install wrangler secret put MIGRATION_TOKEN --config .wrangler/deploy/production-live.json
           npx --no-install wrangler deploy --config .wrangler/deploy/production-live.json --no-x-provision --keep-vars --message "Verified production ${GITHUB_SHA}"
+          curl --fail --silent --show-error -X POST -H "x-migration-token: $MIGRATION_TOKEN" https://braand.fun/api/internal/migrate
+          echo
+          npx --no-install wrangler secret delete MIGRATION_TOKEN --config .wrangler/deploy/production-live.json
           curl --fail --silent --show-error https://braand.fun/api/health
           node scripts/check-production-brain.mjs
       - name: Activate published sites on the Worker's workers.dev address
