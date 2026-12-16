@@ -34,10 +34,10 @@ try{
  pass('nothing is shown while the balance is fine');
  outlook={level:'low',summary:'40 crédits disponibles ; environ 8,57 crédits utilisés par jour sur 7 jours, soit environ 4 jours à ce rythme ; 40 crédits expirent le 9 novembre',canTopUp:true};
  await page.reload();const notice=page.getByRole('status').filter({hasText:'Vos crédits baissent'});await notice.waitFor({timeout:5000});
- assert.match(await notice.innerText(),/40 crédits disponibles[\s\S]*environ 4 jours à ce rythme[\s\S]*expirent le 9 novembre/);
+ assert.doesNotMatch(await notice.innerText(),/40 crédits disponibles|environ 4 jours|expirent le 9 novembre/);
  await page.screenshot({path:path.join(output,'low-dark.png')});
  await notice.getByRole('button',{name:'Recharger'}).click();assert.equal(await page.evaluate(()=>window.topUps),1);
- pass('a low balance is announced in advance with the pace, the days left and the expiry, and Recharger opens the top-up');
+ pass('a low balance is announced in advance without the server figures, and Recharger opens the top-up');
  await notice.getByRole('button',{name:'Fermer'}).click();assert.equal(await page.locator('.credit-notice').count(),0);
  await page.reload();await page.waitForTimeout(1900);assert.equal(await page.locator('.credit-notice').count(),0,'stays hidden today');
  outlook={...outlook,level:'critical',summary:'4 crédits disponibles'};await page.reload();
