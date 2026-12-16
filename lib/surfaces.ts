@@ -208,7 +208,7 @@ export async function mutateSideChat(who: BillingIdentity, raw: unknown) {
 export async function listFeed(who: BillingIdentity) {
   await ensureTables();
   if (!feedEnabled()) return {enabled: false, units: [], note: 'Le fil éditorial n’est pas encore activé sur cet espace.'};
-  const rows = await db().prepare("SELECT id,kind,title,body,source_ref,status,created_at FROM feed_units WHERE workspace_id=? AND owner_id=? AND status!='hidden' ORDER BY created_at DESC LIMIT 50")
+  const rows = await db().prepare("SELECT id,kind,title,body,source_ref,status,created_at FROM feed_units WHERE workspace_id=? AND owner_id=? AND status!='hidden' ORDER BY created_at DESC, rowid DESC LIMIT 50")
     .bind(who.tenant, who.user.userId)
     .all<{id: string; kind: string; title: string; body: string; source_ref: string | null; status: string; created_at: number}>();
   return {enabled: true, units: rows.results.map((row) => ({id: row.id, kind: row.kind, title: row.title, body: row.body, sourceRef: row.source_ref, status: row.status, createdAt: row.created_at}))};
@@ -367,7 +367,7 @@ export const voiceReadiness = () => ({asrAvailable: asrAvailable(), ...voiceCapa
 
 export async function listVoiceNotes(who: BillingIdentity) {
   await ensureTables();
-  const rows = await db().prepare('SELECT id,file_id,conversation_id,status,transcript,transcript_source,language,duration_ms,reason,created_at FROM voice_notes WHERE workspace_id=? AND owner_id=? ORDER BY created_at DESC LIMIT 50')
+  const rows = await db().prepare('SELECT id,file_id,conversation_id,status,transcript,transcript_source,language,duration_ms,reason,created_at FROM voice_notes WHERE workspace_id=? AND owner_id=? ORDER BY created_at DESC, rowid DESC LIMIT 50')
     .bind(who.tenant, who.user.userId)
     .all<{id: string; file_id: string | null; conversation_id: string | null; status: string; transcript: string | null; transcript_source: string | null; language: string; duration_ms: number | null; reason: string | null; created_at: number}>();
   return {readiness: voiceReadiness(), notes: rows.results.map((row) => ({id: row.id, fileId: row.file_id, conversationId: row.conversation_id, status: row.status, transcript: row.transcript, transcriptSource: row.transcript_source, language: row.language, durationMs: row.duration_ms, reason: row.reason, createdAt: row.created_at}))};
