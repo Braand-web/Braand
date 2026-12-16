@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {createSkillSession,searchSkills,readSkill,skillDiscoveryContext,publicSkillResult,reviewedSkillMetadata,skillCatalogMetadata} from '../lib/skills/registry.ts';
 import {reviewedSkillCatalogSchema} from '../lib/skill-metadata.ts';
 import {SKILL_POLICY} from '../lib/skills/policy.mjs';
@@ -191,6 +192,6 @@ test('B-10: disable-model-invocation skills never trigger, placeholders scan is 
  const patterns=[/\{\{\s*[A-Z][A-Z0-9_ ]+\}\}/,/\[INSERT[^\]]*\]/i,/\[TODO[^\]]*\]/i,/\[your[-_ ][a-z-]+\]/i];
  let scanned=0;const hits=[];
  const walk=dir=>{for(const entry of readdirSync(dir,{withFileTypes:true})){const full=dir+'/'+entry.name;if(entry.isDirectory())walk(full);else if(entry.name==='SKILL.md'){scanned++;for(const line of readFileSync(full,'utf8').split('\n')){if(/no lorem ipsum/i.test(line))continue;if(/lorem ipsum/i.test(line)||patterns.some(pattern=>pattern.test(line)))hits.push(full+': '+line.trim().slice(0,80));}}}};
- walk(new URL('../skills/delio',import.meta.url).pathname);
+ walk(fileURLToPath(new URL('../skills/delio',import.meta.url)));
  assert.equal(scanned,202);assert.deepEqual(hits,[]);
 });
