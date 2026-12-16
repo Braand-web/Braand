@@ -185,8 +185,8 @@ const resultFor=(request,id)=>JSON.parse(request.body.messages.flatMap(message=>
 await check('the global work contract preserves discussion and requires delivery and verification without granting permissions',async()=>{
  const execution=await setup();fixture.responses=[text('Discutons de votre besoin.')];await run(execution);
  const instructions=fixture.requests[0].body.system[0].text;
- for(const wording of ['Prise en charge globale','Une conversation peut rester un échange','information indispensable',"jusqu'au livrable",'get_workspace_resource','Ne répète pas une mutation','restent en attente','résultat partiel'])assert.ok(instructions.includes(wording),wording);
- assert.match(instructions,/Aucun outil brut, batch, sandbox ou proxy/);assert.match(instructions,/aucun plan n'active l'autonomie/);assert.equal(fixture.requests.length,1);
+ for(const wording of ['MÉTHODE DE TRAVAIL','Une conversation peut rester un échange',"jusqu'au livrable autorisé",'Ne rejoue jamais une mutation','résultat partiel','CONNEXION GUIDÉE ET REPRISE AUTOMATIQUE'])assert.ok(instructions.includes(wording),wording);
+ assert.match(instructions,/aucun outil brut, batch, sandbox ou proxy/);assert.match(instructions,/n'active ni l'autonomie ni l'approbation/);assert.equal(fixture.requests.length,1);
 });
 await check('publication guidance distinguishes connected execution, private campaign drafts and unavailable connectors',async()=>{
  const execution=await setup();fixture.connectorAvailable=true;fixture.responses=[text('Vérifions le compte avant toute publication.')];await run(execution);
