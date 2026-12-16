@@ -1,0 +1,54 @@
+name: Live evals (60 tâches FR/Afrique, budget borné)
+# Runs the live eval set against POST /api/internal/evals on production.
+# The endpoint is closed without the one-shot EVALS_TOKEN secret this
+# workflow generates, sets, and deletes (inspect-sessions pattern).
+# Spend is bounded three ways: --budget-credits must cover the worst
+# case (95 credits for the full set), each task is capped server-side
+# by its maxCredits, and pricing is fail-closed (verified OpenRouter
+# rates for the two brains, Rapide default + one Puissant escalation).
+on:
+  workflow_dispatch:
+    inputs:
+      budget_credits:
+        description: Budget plafond en crédits (pire cas du jeu complet = 95)
+        type: string
+        required: true
+        default: '95'
+permissions:
+  contents: read
+concurrency:
+  group: braand-evals-live
+  cancel-in-progress: false
+jobs:
+  evals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 2ead1748668417f67d184d93a3fd69ec
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Open the evals endpoint with a one-shot secret, run, close it
+        env:
+          BUDGET: ${{ inputs.budget_credits }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/aira-production/secrets"
+          EVALS_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$EVALS_TOKEN"
+          cleanup() {
+            curl --silent --show-error -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/EVALS_TOKEN" > /dev/null || true
+          }
+          trap cleanup EXIT
+          curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+            --data "{\"name\":\"EVALS_TOKEN\",\"text\":\"$EVALS_TOKEN\",\"type\":\"secret_text\"}" "$API" > /dev/null
+          sleep 10
+          BRAAND_EVALS_LIVE=1 \
+          BRAAND_EVALS_ENDPOINT="https://braand.fun/api/internal/evals" \
+          BRAAND_EVALS_TOKEN="$EVALS_TOKEN" \
+            node scripts/run-evals.mjs --live --budget-credits="$BUDGET" --report=evals-live-report.md
+          cat evals-live-report.md >> "$GITHUB_STEP_SUMMARY"

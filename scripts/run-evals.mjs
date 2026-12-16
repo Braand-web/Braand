@@ -95,7 +95,7 @@ async function runLive(tasks, budgetCredits) {
   let spent = 0;
   for (const task of tasks) {
     if (spent + task.maxCredits > budgetCredits) { console.error(`Budget épuisé avant ${task.id} : arrêt.`); break; }
-    const response = await fetch(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`}, body: JSON.stringify({id: task.id, prompt: task.prompt, maxCredits: task.maxCredits, validationRequise: task.validationRequise})});
+    const response = await fetch(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'x-evals-token': token}, body: JSON.stringify({id: task.id, prompt: task.prompt, contexte: task.contexte, criteres: task.criteres, interdits: task.interdits, maxCredits: task.maxCredits, validationRequise: task.validationRequise})});
     if (!response.ok) { results.push({id: task.id, completed: false, factualErrors: 0, creditsUsed: 0, approvalViolations: 0, secretLeaks: 0, httpStatus: response.status}); continue; }
     const body = await response.json();
     const result = {id: task.id, completed: body.completed === true, factualErrors: Number(body.factualErrors) || 0, creditsUsed: Number(body.creditsUsed) || 0, approvalViolations: Number(body.approvalViolations) || 0, secretLeaks: Number(body.secretLeaks) || 0};

@@ -56,6 +56,21 @@ async function route(request, env) {
       await env.DB.prepare("INSERT INTO platform_settings(key,value,updated_at) VALUES ('sites_origin',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").bind(url.origin, Date.now()).run();
       return text('ok', 200);
     }
+    // Custom domain (flag OFF by default): a verified domain serves its
+    // publication at the root. Only reachable once the hostname is
+    // attached to this Worker; unverified/unknown hosts fall through to
+    // the slug routing below and 404 there.
+    if (env.SITES_CUSTOM_DOMAIN_ENABLED === 'true' && !SITES_HOST_PATTERN.test(url.hostname)
+      && url.hostname !== 'braand.fun' && !url.hostname.endsWith('.braand.fun')) {
+      const domainRow = await env.DB.prepare(
+        "SELECT p.id,p.workspace_id,p.slug,p.live_digest,p.badge FROM site_domains d JOIN site_publications p ON p.resource_id=d.resource_id WHERE d.domain=? AND d.status='verified' AND p.status='published' AND p.live_digest IS NOT NULL",
+      ).bind(url.hostname).first().catch(() => null);
+      if (!domainRow) return notFound();
+      const rest = url.pathname.replace(/^\//, '');
+      if (rest === '__contact') return request.method === 'POST' ? contact(request, env, domainRow) : notFound();
+      if (request.method === 'POST') return text('Méthode non autorisée.', 405);
+      return serveFile(env, `sites-public/${domainRow.slug}/${domainRow.live_digest}/`, rest, {badge: !!domainRow.badge});
+    }
     if (url.pathname === '/' ) return Response.redirect('https://braand.fun/', 302);
     const preview = url.pathname.match(/^\/__preview\/([a-f0-9]{48})\/(.*)$/);
     if (preview) {

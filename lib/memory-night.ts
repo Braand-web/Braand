@@ -73,6 +73,15 @@ async function runWorkspace(tenant:string,runDate:string,now:number,creditCap:nu
  await db().prepare('UPDATE memory_night_runs SET candidates=?,ideas=?,proposed_pending=? WHERE workspace_id=? AND run_date=?')
   .bind(candidateIds.length,ideaIds.length,proposed.length,tenant,runDate).run();
  await auditLog(tenant,'system','memory.night_report',reportId,{date:runDate,candidates:candidateIds.length,ideas:ideaIds.length,proposedPending:proposed.length,creditsUsed:0,creditCap});
+ // Notify the workspace owner (in-app + push per their preferences;
+ // feed_digest is opt-in by default). Best-effort, dedupe-keyed by report.
+ try{
+  const owner=await db().prepare('SELECT o.owner_id FROM workspaces w JOIN organizations o ON o.id=w.organization_id WHERE w.id=?').bind(tenant).first<{owner_id:string}>();
+  if(owner?.owner_id){
+   const {enqueueUserNotification}=await import('./surfaces');
+   await enqueueUserNotification({tenant,userId:owner.owner_id},{category:'feed_digest',title:'Rapport du matin prêt',body:`${candidateIds.length} méthode(s) proposée(s), ${ideaIds.length} idée(s), ${proposed.length} mémoire(s) à confirmer. Rien n’est activé sans vous.`,ref:reportId,dedupeKey:'memory-night:'+reportId});
+  }
+ }catch{/* the report itself is already journalised */}
  return {tenant,reportId,candidates:candidateIds.length,ideas:ideaIds.length,proposedPending:proposed.length};
 }
 // Called from platform-tick (every minute). The UTC night window plus the

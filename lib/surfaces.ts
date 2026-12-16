@@ -271,7 +271,7 @@ export async function notificationState(who: BillingIdentity) {
     notifications: inbox.results.map((row) => ({id: row.id, category: row.category, title: row.title, body: row.body, ref: row.ref, status: row.status, createdAt: row.created_at})),
     digest: notificationDigest(inbox.results),
     push: {enabled: pushEnabled(), vapidPublicKey: pushEnabled() ? (config().PUSH_VAPID_PUBLIC_KEY || null) : null,
-      note: pushEnabled() ? 'Notifications push préparées : l’envoi s’activera avec les clés VAPID du serveur.' : 'Notifications push non activées sur cet espace.'},
+      note: pushEnabled() ? (config().PUSH_VAPID_PUBLIC_KEY ? 'Notifications push actives sur cet appareil après activation.' : 'Notifications push en cours d’activation sur le serveur.') : 'Notifications push non activées sur cet espace.'},
   };
 }
 
@@ -316,20 +316,48 @@ export async function mutateNotification(who: BillingIdentity, raw: unknown) {
 }
 
 /**
- * Enqueue an in-app notification only when the user's fine preferences allow
- * it. Dedupe-keyed so repeated ticks never spam. Email/push sending is not
- * wired here: preferences record the choice, delivery stays with the
- * existing operational outbox (email) and the prepared push flag.
+ * Enqueue a notification only when the user's fine preferences allow it,
+ * per channel. Dedupe-keyed so repeated ticks never spam (a duplicate
+ * in-app row also suppresses the push). Push delivery (RFC 8291/8292,
+ * lib/push-sender.mjs) runs only when PUSH_ENABLED and the VAPID keypair
+ * are provisioned and the user's push preference allows the category;
+ * dead subscriptions (404/410) are revoked. Email stays with the
+ * existing operational outbox.
  */
 export async function enqueueUserNotification(who: {tenant: string; userId: string}, input: {category: string; title: string; body?: string; ref?: string; dedupeKey?: string}) {
   await ensureTables();
   const stored = await db().prepare('SELECT category,channel,enabled,digest FROM notification_preferences WHERE workspace_id=? AND user_id=?')
     .bind(who.tenant, who.userId).all<{category: string; channel: string; enabled: number; digest: string}>();
   const preferences = mergeNotificationPreferences(stored.results);
-  if (!preferenceAllows(preferences, input.category, 'in_app')) return {queued: false, reason: 'preference_off'};
-  const result = await db().prepare('INSERT OR IGNORE INTO user_notifications(id,workspace_id,user_id,category,title,body,ref,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-    .bind(uid(), who.tenant, who.userId, input.category, input.title.slice(0, 200), (input.body || '').slice(0, 1000), input.ref || null, input.dedupeKey || null, now()).run();
-  return {queued: Boolean(result.meta.changes), reason: result.meta.changes ? null : 'duplicate'};
+  const inApp = preferenceAllows(preferences, input.category, 'in_app');
+  const push = preferenceAllows(preferences, input.category, 'push');
+  if (!inApp && !push) return {queued: false, reason: 'preference_off', pushSent: 0};
+  let queued = false;
+  if (inApp) {
+    const result = await db().prepare('INSERT OR IGNORE INTO user_notifications(id,workspace_id,user_id,category,title,body,ref,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .bind(uid(), who.tenant, who.userId, input.category, input.title.slice(0, 200), (input.body || '').slice(0, 1000), input.ref || null, input.dedupeKey || null, now()).run();
+    queued = Boolean(result.meta.changes);
+    if (!queued && input.dedupeKey) return {queued: false, reason: 'duplicate', pushSent: 0};
+  }
+  let pushSent = 0;
+  const c = config();
+  if (push && pushEnabled() && c.PUSH_VAPID_PUBLIC_KEY && c.PUSH_VAPID_PRIVATE_KEY) {
+    try {
+      const {sendPush} = await import('./push-sender.mjs');
+      const subs = await db().prepare("SELECT id,endpoint,p256dh,auth_key FROM push_subscriptions WHERE workspace_id=? AND user_id=? AND status!='revoked' LIMIT 10")
+        .bind(who.tenant, who.userId).all<{id: string; endpoint: string; p256dh: string; auth_key: string}>();
+      for (const sub of subs.results) {
+        const sent = await sendPush({
+          subscription: {endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth_key},
+          payload: {title: input.title.slice(0, 120), body: (input.body || '').slice(0, 500), ref: input.ref || null, category: input.category},
+          vapid: {subject: c.PUSH_VAPID_SUBJECT || 'mailto:contact@braand.fun', publicKey: c.PUSH_VAPID_PUBLIC_KEY, privateScalar: c.PUSH_VAPID_PRIVATE_KEY},
+        }).catch(() => ({status: 0, gone: false}));
+        if (sent.status >= 200 && sent.status < 300) pushSent++;
+        if (sent.gone) await db().prepare("UPDATE push_subscriptions SET status='revoked',updated_at=? WHERE id=?").bind(now(), sub.id).run().catch(() => undefined);
+      }
+    } catch { /* push is best-effort; the in-app row is the record */ }
+  }
+  return {queued, reason: queued || pushSent ? null : 'preference_off', pushSent};
 }
 
 /* ---------------- Push (prepared, flag OFF) ---------------- */
@@ -351,7 +379,7 @@ export async function registerPushSubscription(who: BillingIdentity, raw: unknow
       ON CONFLICT(workspace_id,user_id,endpoint_hash) DO UPDATE SET p256dh=excluded.p256dh,auth_key=excluded.auth_key,updated_at=excluded.updated_at`)
     .bind(uid(), who.tenant, who.user.userId, endpointHash, input.endpoint, input.keys.p256dh, input.keys.auth, at, at).run();
   await auditLog(who.tenant, who.user.userId, 'push.subscribe', who.user.userId);
-  return {registered: true, status: 'prepared', note: 'Abonnement enregistré ; l’envoi push s’activera avec les clés VAPID du serveur.'};
+  return {registered: true, status: 'prepared', note: 'Abonnement enregistré : vous recevrez les notifications choisies dans vos préférences.'};
 }
 
 /* ---------------- Voice notes ---------------- */
