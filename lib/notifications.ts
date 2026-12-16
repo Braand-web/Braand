@@ -36,7 +36,9 @@ export async function enqueueQualityReport(id: string, text: string, now = Date.
   return {id, queued: true};
 }
 
-// Only operational messages are supported here. No broadcast or arbitrary recipient/body API.
+// Operational messages plus the bounded, opt-in billing order reminder
+// (fixed text, recipient resolved from the order). No broadcast or
+// arbitrary recipient/body API.
 export async function dispatchOperationalNotifications(limit = 10, now = Date.now()) {
   const readiness = emailReadiness();
   // An interrupted POST might already have sent. Never automatically resend it.
@@ -56,17 +58,36 @@ export async function dispatchOperationalNotifications(limit = 10, now = Date.no
     const save = (status: string, code: string | null, providerId: string | null = null) => db().prepare('UPDATE notification_outbox SET status=?,error_code=?,provider_id=?,lease_token=NULL,lease_until=0,updated_at=? WHERE id=? AND lease_token=?')
       .bind(status, code, providerId, Date.now(), row.id, lease).run();
     try {
-      const parsed = JSON.parse(row.payload) as AlertPayload & {text?: string};
+      const parsed = JSON.parse(row.payload) as AlertPayload & {text?: string; orderId?: string};
       const quality = row.template === 'quality_report' && typeof parsed.text === 'string' && parsed.text.length <= 4000;
-      if (!quality && (row.template !== 'operations_alert' || !safeReference(parsed.category) || !safeReference(parsed.target))) {
+      // Relance paiement : le payload ne contient que l'id de commande.
+      // Destinataire et montant sont relus en base à l'envoi, et la relance
+      // est abandonnée si la commande n'est plus terminale ou si une
+      // commande plus récente est en cours/payée (zéro spam).
+      const reminder = row.template === 'billing_order_reminder' && safeReference(parsed.orderId || '');
+      if (!quality && !reminder && (row.template !== 'operations_alert' || !safeReference(parsed.category) || !safeReference(parsed.target))) {
         await save('failed','notification_invalid'); failed++; continue;
       }
       const payload = parsed;
       const c = config();
+      let to = readiness.mode === 'sandbox' ? c.RESEND_TEST_RECIPIENT : c.OPS_ALERT_EMAIL;
+      let subject = quality ? 'Braand — rapport qualité des agents' : 'Braand — une intervention est nécessaire';
+      let text = quality ? String(payload.text) : `Une alerte technique requiert votre attention.\nCatégorie : ${payload.category}\nRéférence : ${payload.target}\nConsultez la console d’exploitation Braand. Aucun secret n’est inclus dans ce message.`;
+      if (reminder) {
+        const order = await db().prepare(`SELECT o.amount, o.status, u.email FROM billing_orders o
+          JOIN auth_users u ON u.id = o.actor WHERE o.id = ?
+          AND NOT EXISTS(SELECT 1 FROM billing_orders newer WHERE newer.organization_id = o.organization_id AND newer.created_at > o.created_at AND newer.status IN ('pending','verified','fulfilled'))`)
+          .bind(payload.orderId).first<{amount: number; status: string; email: string}>();
+        if (!order || !['expired','failed','cancelled'].includes(order.status) || !email(order.email)) {
+          await save('failed','reminder_obsolete'); failed++; continue;
+        }
+        if (readiness.mode !== 'sandbox') to = order.email;
+        subject = 'Braand — votre paiement n’a pas abouti, reprenez en un tap';
+        text = `Votre commande Braand de ${order.amount} FCFA n’a pas été payée (${order.status === 'expired' ? 'session de paiement expirée' : order.status === 'failed' ? 'paiement échoué' : 'paiement annulé'}). Aucun montant n’a été débité.\n\nReprenez le paiement en un tap depuis votre historique : https://braand.fun/?settings=billing\n\nVous recevez ce message parce que les e-mails « Crédits et facturation » sont activés dans vos préférences de notification ; vous pouvez les couper à tout moment.`;
+      }
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST', headers: {'Authorization': 'Bearer ' + c.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': 'braand-ops/' + row.id},
-        body: JSON.stringify({from: c.RESEND_FROM, to: [readiness.mode === 'sandbox' ? c.RESEND_TEST_RECIPIENT : c.OPS_ALERT_EMAIL],
-          subject: quality ? 'Braand — rapport qualité des agents' : 'Braand — une intervention est nécessaire', text: quality ? String(payload.text) : `Une alerte technique requiert votre attention.\nCatégorie : ${payload.category}\nRéférence : ${payload.target}\nConsultez la console d’exploitation Braand. Aucun secret n’est inclus dans ce message.`}),
+        body: JSON.stringify({from: c.RESEND_FROM, to: [to], subject, text}),
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) {

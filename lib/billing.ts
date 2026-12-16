@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {db,config,uid,auditLog} from './server';
 import {AppError} from './core.mjs';
-import {PLANS,FREE_PLAN,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax} from './billing-core.mjs';
+import {PLANS,FREE_PLAN,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax,QUOTE_TTL_MS,CHECKOUT_SESSION_TTL_MS,webhookOrderReference} from './billing-core.mjs';
 import {checkoutResponseSchema,sessionResponseSchema,sessionListSchema,transactionResponseSchema,type BillingProduct,type CreditAllocationRow,type CreditHoldRow,type CreditLotSummary,type Economics,type InvoiceDocument,type InvoiceSeller,type OrderRow,type PaymentSession,type QuoteInput,type QuoteRow,type SubscriptionRow,type TaxRule} from './billing-types';
 import type {ModelRate} from './model-protocol';
 import {WELCOME_CREDITS,WELCOME_DAYS,WELCOME_UNITS,WELCOME_TTL,welcomeDailyCapUnits} from './welcome-credits.mjs';
@@ -70,6 +70,7 @@ export async function activeRights(org:string){const sub=await currentSubscripti
 
 // Stable IDs and INSERT OR IGNORE make allocation catch-up safe after crashes.
 export async function allocateDue(org:string,now=Date.now()){
+ await enqueueOrderReminders(now);
  const subs=await s("SELECT * FROM billing_subscriptions WHERE organization_id=? AND status='active' AND start_at<=?",org,now).all<SubscriptionRow>();
  for(const row of subs.results){const sub=commercialSubscription(row)!;if(await s("SELECT id FROM billing_refunds WHERE order_id=? AND status IN ('requested','processing','confirmed')",sub.order_id).first())continue;const terms=await subscriptionTerms(sub);for(const p of periods(sub.start_at,sub.cycle,terms.credits)){
   if(p.start>now)continue;
@@ -119,7 +120,7 @@ export async function summary(org:string){
   COALESCE(SUM(reserved),0)+COALESCE((SELECT SUM(MAX(0,h.units-COALESCE((SELECT SUM(CASE WHEN a.state='reserved' THEN a.units ELSE a.charged END) FROM credit_allocations a WHERE a.hold_id=h.id),0))) FROM credit_holds h WHERE h.organization_id=? AND h.status IN ('reserved','needs_reconciliation')),0) reserved,
   COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN granted ELSE 0 END),0) granted FROM credit_lots WHERE organization_id=?`,now,now,org,org,now,now,org).first<{available:number;reserved:number;granted:number}>(),
  s('SELECT id,source,granted,balance,reserved,starts_at,expires_at,frozen FROM credit_lots WHERE organization_id=? ORDER BY created_at DESC LIMIT 100',org).all<CreditLotSummary>(),currentSubscription(org),
- s('SELECT id,status,amount,currency,product,created_at FROM billing_orders WHERE organization_id=? ORDER BY created_at DESC LIMIT 50',org).all(),
+ s('SELECT id,status,amount,currency,product,checkout_url,created_at,updated_at FROM billing_orders WHERE organization_id=? ORDER BY created_at DESC LIMIT 50',org).all(),
  s('SELECT * FROM billing_notifications WHERE organization_id=? ORDER BY created_at DESC LIMIT 30',org).all(),
  s('SELECT id,number,created_at FROM billing_invoices WHERE organization_id=? ORDER BY created_at DESC LIMIT 50',org).all(),
  s('SELECT id,number,created_at FROM billing_credit_notes WHERE organization_id=? ORDER BY created_at DESC LIMIT 50',org).all()
@@ -191,8 +192,8 @@ export async function makeQuote(who:BillingIdentity,input:QuoteInput){
  p={...p,...commercialDetails(p.amount)} as BillingProduct;
  const economicsResult=marginCheck(p,economics(p.plan));
  const id=uid(),body={...p,economics:economicsResult};
- await s('INSERT INTO billing_quotes VALUES (?,?,?,?,?,?,?,?,?)',id,who.organization,who.user.userId,JSON.stringify(body),p.amount,CATALOG_VERSION,version,now,now+900000).run();
- return {id,...p,expiresAt:now+900000,eligible:(hostedCheckout()||economicsResult.eligible)&&releaseReadiness().enabled};
+ await s('INSERT INTO billing_quotes VALUES (?,?,?,?,?,?,?,?,?)',id,who.organization,who.user.userId,JSON.stringify(body),p.amount,CATALOG_VERSION,version,now,now+QUOTE_TTL_MS).run();
+ return {id,...p,expiresAt:now+QUOTE_TTL_MS,eligible:(hostedCheckout()||economicsResult.eligible)&&releaseReadiness().enabled};
 }
 async function sas<T>(path:string,schema:z.ZodType<T,z.ZodTypeDef,unknown>,body?:unknown):Promise<T>{
  const c=config(),key=c.SASPAY_SECRET_KEY;if(!key)throw new AppError('Paiement non configuré.',503);
@@ -207,7 +208,7 @@ export async function checkout(who:BillingIdentity,quoteId:string,key:string,ori
  if(prior){if(prior.quote_id!==quoteId)throw new AppError('Cette clé correspond à une autre commande.',409);return orderView(prior);}
  if(!releaseReadiness().enabled)throw new AppError('Les encaissements ne sont pas encore activés. Aucun paiement ne sera demandé.',503,'billing_not_ready');
  const q=await s('SELECT * FROM billing_quotes WHERE id=? AND organization_id=? AND actor=?',quoteId,who.organization,who.user.userId).first<QuoteRow>();
- if(!q||q.expires_at<=Date.now())throw new AppError('Ce devis a expiré. Demandez un nouveau récapitulatif.',409);
+ if(!q||q.expires_at<=Date.now())throw new AppError('Ce devis a expiré. Demandez un nouveau récapitulatif.',409,'quote_expired');
  if(q.subscription_version!==await subscriptionVersion(who.organization))throw new AppError('Votre abonnement a changé. Actualisez le devis.',409);
  const p=JSON.parse(q.product) as BillingProduct;
  if(p.version!==CATALOG_VERSION||q.version!==CATALOG_VERSION)throw new AppError('Le catalogue a changé. Actualisez le devis.',409,'quote_catalog_changed');
@@ -224,7 +225,7 @@ export async function checkout(who:BillingIdentity,quoteId:string,key:string,ori
  const id=uid(),now=Date.now();
  try{await s("INSERT INTO billing_orders(id,organization_id,quote_id,actor,idempotency_key,status,amount,product,created_at,updated_at,payment_environment) VALUES (?,?,?,?,?,'initializing',?,?,?,?,?)",id,who.organization,quoteId,who.user.userId,key,q.amount,q.product,now,now,config().SASPAY_ENV==='live'?'live':'sandbox').run();}catch(error){const same=await s('SELECT * FROM billing_orders WHERE quote_id=? AND organization_id=?',quoteId,who.organization).first<OrderRow>();if(same)return orderView(same);throw error;}
  try{
-  const remote=await sas('checkout-sessions/',checkoutResponseSchema,{amount:q.amount.toFixed(2),currency:'XAF',country:'CM',customer_email:who.user.email,customer_name:who.user.displayName||who.user.email,description:'Braand · '+id,metadata:{braand_order_id:id},fee_charge_mode:'DEDUCTED',return_url:origin+'/?settings=billing&billingOrder='+id,expires_at:new Date(now+1800000).toISOString()});
+  const remote=await sas('checkout-sessions/',checkoutResponseSchema,{amount:q.amount.toFixed(2),currency:'XAF',country:'CM',customer_email:who.user.email,customer_name:who.user.displayName||who.user.email,description:'Braand · '+id,metadata:{braand_order_id:id},fee_charge_mode:'DEDUCTED',return_url:origin+'/?settings=billing&billingOrder='+id,expires_at:new Date(now+CHECKOUT_SESSION_TTL_MS).toISOString()});
   const url=new URL(remote.checkout_url);if(url.protocol!=='https:'||!['checkout.saspay.me','pay.saspay.me'].includes(url.hostname)||!remote.id)throw new Error('Invalid checkout');
   if(remote.fee_charge_mode!=='DEDUCTED')throw new Error('Merchant fee mode not verified');
   await s("UPDATE billing_orders SET status='pending',session_id=?,checkout_url=?,updated_at=? WHERE id=?",remote.id,url.href,Date.now(),id).run();
@@ -232,6 +233,29 @@ export async function checkout(who:BillingIdentity,quoteId:string,key:string,ori
  return orderView(await s('SELECT * FROM billing_orders WHERE id=?',id).first<OrderRow>());
 }
 export function orderView(row:OrderRow|null){if(!row)throw new AppError('Commande introuvable.',404);return {id:row.id,status:row.status,amount:row.amount,currency:row.currency,checkoutUrl:row.checkout_url,product:JSON.parse(row.product) as BillingProduct,createdAt:row.created_at};}
+const TERMINAL_ORDER_STATUSES=['expired','failed','cancelled'];
+// Relance in-app bornée, à la transition seulement (updated_at ne doit pas
+// être retouché à chaque rapprochement, sinon la relance e-mail recule
+// indéfiniment) : une seule notification par commande terminale
+// (id déterministe), affichée dans l'historique des paiements avec reprise
+// en un tap. Aucun e-mail ici : l'e-mail exige l'opt-in explicite
+// (préférence billing/e-mail) et passe par l'outbox, voir tick().
+async function notifyOrderTerminal(order:OrderRow,status:string){
+ const label=status==='expired'?'a expiré avant le paiement':status==='failed'?'a échoué':'a été annulée';
+ await s('INSERT OR IGNORE INTO billing_notifications(id,organization_id,kind,message,created_at) VALUES (?,?,?,?,?)',
+  'order-terminal:'+order.id,order.organization_id,'order_'+status,
+  `Votre commande de ${order.amount} FCFA ${label}. Aucun montant n’a été débité : reprenez le paiement en un tap depuis l’historique des paiements.`,Date.now()).run();
+}
+// Retrouve la commande d'un événement webhook signé (métadonnées, session
+// ou transaction). Le routage ne prouve rien : reconcileOrder revérifie
+// marchand, montant et session auprès de SasPay avant toute attribution.
+export async function resolveOrderForWebhook(body:unknown){
+ const ref=webhookOrderReference(body);
+ if(ref.orderId){const row=await s('SELECT id FROM billing_orders WHERE id=?',ref.orderId).first<{id:string}>();if(row)return row.id;}
+ if(ref.sessionId){const row=await s('SELECT id FROM billing_orders WHERE session_id=?',ref.sessionId).first<{id:string}>();if(row)return row.id;}
+ if(ref.transactionId){const row=await s('SELECT id FROM billing_orders WHERE transaction_id=?',ref.transactionId).first<{id:string}>();if(row)return row.id;}
+ return null;
+}
 export async function reconcileOrder(id:string){
  const order=await s('SELECT * FROM billing_orders WHERE id=?',id).first<OrderRow>();if(!order||['fulfilled','refunded','refund_requested','partially_refunded'].includes(order.status))return order;
  if(!order.payment_environment||order.payment_environment!==(config().SASPAY_ENV==='live'?'live':'sandbox'))throw new AppError('L’environnement de cette commande doit être vérifié avant rapprochement.',409);
@@ -250,12 +274,12 @@ export async function reconcileOrder(id:string){
  const session=await sas('checkout-sessions/'+encodeURIComponent(order.session_id)+'/',sessionResponseSchema);
  if(session.id!==order.session_id||session.merchant!==config().SASPAY_MERCHANT_ID||providerOrderId(session)!==id||session.currency!=='XAF'||decimalXaf(session.amount)!==order.amount)throw new AppError('Paiement incohérent : rapprochement requis.',409);
  const txid=typeof session.transaction==='string'?session.transaction:session.transaction?.id;
- if(!txid){if(session.status==='EXPIRED'||session.status==='CANCELLED'){await s('UPDATE billing_orders SET status=?,updated_at=? WHERE id=? AND transaction_id IS NULL',session.status.toLowerCase(),Date.now(),id).run();}return order;}
+ if(!txid){if(session.status==='EXPIRED'||session.status==='CANCELLED'){const status=session.status.toLowerCase();const claim=await s('UPDATE billing_orders SET status=?,updated_at=? WHERE id=? AND transaction_id IS NULL AND status!=?',status,Date.now(),id,status).run();if(claim.meta.changes)await notifyOrderTerminal(order,status);}return order;}
  // /verify refreshes PENDING from the actual gateway. Its documented schema differs from webhook data.
  const tx=await sas('payments/'+encodeURIComponent(txid)+'/verify/',transactionResponseSchema);
  if(tx.id!==txid||tx.merchant!==config().SASPAY_MERCHANT_ID||tx.transaction_type!=='PAIEMENT'||tx.flow_direction!=='INBOUND')throw new AppError('Transaction ou marchand incohérent.',409);
  if(tx.status!=='SUCCESS'){
-  if(tx.status==='FAILED'||tx.status==='CANCELLED')await s("UPDATE billing_orders SET status=?,transaction_id=?,updated_at=? WHERE id=? AND status NOT IN ('fulfilled','refunded','refund_requested','partially_refunded')",tx.status.toLowerCase(),txid,Date.now(),id).run();
+  if(tx.status==='FAILED'||tx.status==='CANCELLED'){const status=tx.status.toLowerCase();const claim=await s("UPDATE billing_orders SET status=?,transaction_id=?,updated_at=? WHERE id=? AND status NOT IN ('fulfilled','refunded','refund_requested','partially_refunded') AND status!=?",status,txid,Date.now(),id,status).run();if(claim.meta.changes)await notifyOrderTerminal(order,status);}
   return s('SELECT * FROM billing_orders WHERE id=?',id).first<OrderRow>();
  }
  // SasPay can convert a hosted XAF checkout to the selected network's currency.
@@ -316,6 +340,24 @@ export async function requestRefund(who:BillingIdentity,orderId:string,reason:st
  ]);}catch(error){const prior=await s("SELECT id,status FROM billing_refunds WHERE order_id=? AND organization_id=? AND status IN ('requested','partially_confirmed','confirmed')",orderId,who.organization).first<{id:string;status:string}>();if(prior)return prior;throw error;}
  return {id,status:'requested'};
 }
+// Relance e-mail des commandes terminales : au plus UN e-mail par commande
+// (id d'outbox déterministe), une heure après l'expiration/échec, seulement
+// si l'utilisateur a activé la préférence billing/e-mail (opt-in, défaut
+// coupé), et jamais si une commande plus récente est en cours ou payée.
+// L'envoi lui-même reste soumis aux portes Resend (live approuvé).
+async function enqueueOrderReminders(now:number){
+ try{
+  const rows=await s(`SELECT o.id FROM billing_orders o
+   WHERE o.status IN ('expired','failed','cancelled')
+     AND o.updated_at<=? AND o.updated_at>=?
+     AND NOT EXISTS(SELECT 1 FROM notification_outbox n WHERE n.id='order-reminder:'||o.id)
+     AND NOT EXISTS(SELECT 1 FROM billing_orders newer WHERE newer.organization_id=o.organization_id AND newer.created_at>o.created_at AND newer.status IN ('pending','verified','fulfilled'))
+     AND EXISTS(SELECT 1 FROM notification_preferences p WHERE p.user_id=o.actor AND p.category='billing' AND p.channel='email' AND p.enabled=1)
+   ORDER BY o.updated_at LIMIT 25`,now-3600000,now-7*DAY).all<{id:string}>();
+  for(const {id} of rows.results)
+   await s("INSERT OR IGNORE INTO notification_outbox(id,template,payload,created_at,updated_at) VALUES (?,'billing_order_reminder',?,?,?)",'order-reminder:'+id,JSON.stringify({orderId:id}),now,now).run();
+ }catch{/* préférences/outbox absentes (migration non appliquée) : pas de relance, jamais d'échec du tick */}
+}
 export async function tick(){
  const now=Date.now();
  await (await import('./metering')).reconcileOpenRouterUsage(undefined,10);
@@ -326,10 +368,15 @@ export async function tick(){
  }
  const orgs=await s("SELECT DISTINCT organization_id FROM billing_subscriptions WHERE status='active' AND end_at>?",now-2*DAY).all<{organization_id:string}>();
  for(const {organization_id} of orgs.results){await allocateDue(organization_id,now);await expireLots(organization_id,now);}
- const orders=await s("SELECT id,reconcile_attempts FROM billing_orders WHERE status IN ('initializing','pending','verified','needs_reconciliation','expired','cancelled','failed') AND next_reconcile_at<=? AND reconcile_lease_until<=? ORDER BY next_reconcile_at,created_at,id LIMIT 25",now,now).all<Pick<OrderRow,'id'|'reconcile_attempts'>>();
- for(const {id,reconcile_attempts} of orders.results){
+ // Les commandes terminales restent rapprochées 7 jours (un paiement
+ // tardif peut encore aboutir), puis sortent de la boucle : avant, elles
+ // étaient revérifiées chaque heure indéfiniment.
+ const orders=await s("SELECT id,status,reconcile_attempts FROM billing_orders WHERE status IN ('initializing','pending','verified','needs_reconciliation','expired','cancelled','failed') AND (status NOT IN ('expired','cancelled','failed') OR created_at>=?) AND next_reconcile_at<=? AND reconcile_lease_until<=? ORDER BY next_reconcile_at,created_at,id LIMIT 25",now-7*DAY,now,now).all<Pick<OrderRow,'id'|'status'|'reconcile_attempts'>>();
+ for(const {id,status,reconcile_attempts} of orders.results){
   const lease=Date.now()+90000,claim=await s('UPDATE billing_orders SET reconcile_lease_until=?,reconcile_attempts=reconcile_attempts+1 WHERE id=? AND next_reconcile_at<=? AND reconcile_lease_until<=?',lease,id,now,now).run();if(!claim.meta.changes)continue;
-  try{await reconcileOrder(id);}catch{await s("UPDATE billing_orders SET status='needs_reconciliation',updated_at=? WHERE id=? AND status NOT IN ('fulfilled','refunded','refund_requested')",now,id).run();}
+  // Une erreur de rapprochement ne réécrit jamais un statut terminal en
+  // « vérification nécessaire » : l'historique et la relance restent justes.
+  try{await reconcileOrder(id);}catch{if(!TERMINAL_ORDER_STATUSES.includes(status))await s("UPDATE billing_orders SET status='needs_reconciliation',updated_at=? WHERE id=? AND status NOT IN ('fulfilled','refunded','refund_requested')",now,id).run();}
   finally{await s('UPDATE billing_orders SET next_reconcile_at=?,reconcile_lease_until=0 WHERE id=? AND reconcile_lease_until=?',Date.now()+Math.min(3600000,30000*2**Math.min(reconcile_attempts,7)),id,lease).run();}
  }
  const subs=await s("SELECT * FROM billing_subscriptions WHERE status='active' AND end_at BETWEEN ? AND ?",now-90*DAY,now+7*DAY).all<SubscriptionRow>();

@@ -122,6 +122,36 @@ await check('Existing annual purchase retains 200 credits per month; catch-up gr
 await check('Cross-organization access and reader mutations are denied',async()=>{await assert.rejects(()=>s.authorize('owner','intruder','read'));sql.prepare("INSERT INTO organization_members VALUES ('owner','reader','reader',1,NULL)").run();sql.prepare("INSERT INTO members VALUES ('reader-membership','owner','reader','reader')").run();await assert.rejects(()=>s.authorize('owner','reader','read'));sql.prepare("UPDATE billing_subscriptions SET plan='business',catalog_plan='business' WHERE id=?").run(annualId);assert.equal((await s.authorize('owner','reader','read')).role,'reader');await assert.rejects(()=>s.authorize('owner','reader','write'));await assert.rejects(()=>b.makeQuote({...who,role:'reader'},{kind:'topup',quantity:50}));});
 await check('Refund request freezes purchased lot and cannot regrant payment',async()=>{await b.requestRefund(who,order.id,'Duplicate purchase, please review.');await b.reconcileOrder(order.id);assert.equal(sql.prepare('SELECT frozen FROM credit_lots WHERE source_id=?').get(order.id).frozen,1);assert.equal(sql.prepare('SELECT status FROM billing_orders WHERE id=?').get(order.id).status,'refund_requested');});
 await check('Webhook replay is durable, deduplicated, and never directly grants credits',async()=>{const body=JSON.stringify({event:'transaction.success',data:{id:'transaction-unrelated'}}),stamp=String(Math.floor(Date.now()/1000)),sig=createHmac('sha256',env.SASPAY_WEBHOOK_SECRET).update(stamp+'.'+body).digest('hex');const make=()=>new Request('https://braand.test/api/webhooks/saspay',{method:'POST',headers:{'x-webhook-timestamp':stamp,'x-webhook-signature':sig},body});assert.equal((await webhook.POST(make())).status,200);assert.equal((await webhook.POST(make())).status,200);assert.equal(sql.prepare('SELECT COUNT(*) n FROM billing_events').get().n,1);assert.equal((await webhook.POST(new Request('https://braand.test/api/webhooks/saspay',{method:'POST',body}))).status,401);});
+await check('Funnel: session SasPay valable 4 h, webhook routé par métadonnées avant rapprochement',async()=>{
+ const q=await b.makeQuote(who,{kind:'topup',quantity:50});
+ assert.ok(q.expiresAt-Date.now()>59*60000&&q.expiresAt-Date.now()<=60*60000,'devis 60 min');
+ const pending=await b.checkout(who,q.id,crypto.randomUUID(),'https://braand.test');
+ const row=sql.prepare('SELECT session_id,transaction_id,created_at FROM billing_orders WHERE id=?').get(pending.id);
+ assert.equal(row.transaction_id,null);
+ const session=sessions.get(row.session_id);
+ const ttl=Date.parse(session.expires_at)-row.created_at;
+ assert.ok(ttl>4*3600000-60000&&ttl<=4*3600000,'session 4 h: '+ttl);
+ assert.equal(await b.resolveOrderForWebhook({event:'transaction.success',data:{id:'tx-inconnue',metadata:{braand_order_id:pending.id}}}),pending.id);
+ assert.equal(await b.resolveOrderForWebhook({data:{id:'tx-inconnue',checkout_session_id:row.session_id}}),pending.id);
+ assert.equal(await b.resolveOrderForWebhook({data:{id:'tx-inconnue'}}),null);
+ await b.reconcileOrder(pending.id);
+});
+await check('Funnel: expiration notifiée une fois, relance e-mail opt-in unique, statut terminal jamais réécrit',async()=>{
+ const now=Date.now();
+ sql.prepare("INSERT INTO billing_orders(id,organization_id,quote_id,actor,idempotency_key,status,amount,product,session_id,created_at,updated_at,payment_environment) VALUES ('funnel-exp','owner','funnel-q','owner','funnel-k','pending',9900,'{\"kind\":\"subscription\",\"plan\":\"pro\",\"cycle\":\"period\",\"amount\":9900,\"total\":9900}','funnel-session',?,?,'sandbox')").run(now,now);
+ sessions.set('funnel-session',{id:'funnel-session',merchant:env.SASPAY_MERCHANT_ID,metadata:{braand_order_id:'funnel-exp'},currency:'XAF',amount:'9900.00',status:'EXPIRED',transaction:null});
+ await b.reconcileOrder('funnel-exp');await b.reconcileOrder('funnel-exp');
+ assert.equal(sql.prepare("SELECT status FROM billing_orders WHERE id='funnel-exp'").get().status,'expired');
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM billing_notifications WHERE id='order-terminal:funnel-exp'").get().n,1,JSON.stringify(sql.prepare('SELECT id,kind FROM billing_notifications').all()));
+ // Relance e-mail : opt-in explicite requis, une seule fois, après 1 h.
+ sql.prepare("UPDATE billing_orders SET updated_at=? WHERE id='funnel-exp'").run(now-2*3600000);
+ await b.tick();
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM notification_outbox WHERE id='order-reminder:funnel-exp'").get().n,0,'sans opt-in, aucun e-mail');
+ sql.prepare("INSERT INTO notification_preferences(workspace_id,user_id,category,channel,enabled,digest,updated_at) VALUES ('funnel-ws','owner','billing','email',1,'none',?)").run(now);
+ await b.tick();await b.tick();
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM notification_outbox WHERE id='order-reminder:funnel-exp'").get().n,1);
+ assert.equal(sql.prepare("SELECT status FROM billing_orders WHERE id='funnel-exp'").get().status,'expired','le tick ne réécrit pas un statut terminal');
+});
 await check('Scheduler and admin routes deny untrusted access',async()=>{assert.equal((await tick.POST(request('POST',{}))).status,503);assert.equal((await admin.GET(request())).status,403);});
 await check('Unverified and invalid model rates block paid model calls',async()=>{assert.throws(()=>meter.modelRate());env.ANTHROPIC_RATE_JSON=JSON.stringify({model:'claude-opus-5-5',input:5,output:25,cacheWrite:6.25,cacheRead:.5,usdXaf:600,overheadXaf:1,verifiedAt:'not-a-date'});assert.throws(()=>meter.modelRate());});
 await check('B-35: lot expiring during a hold still pays for the work; remainder expires after settle',async()=>{

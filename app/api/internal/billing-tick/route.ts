@@ -1,17 +1,21 @@
 import {db,failure} from '@/lib/server';
-import {tick,reconcileOrder} from '@/lib/billing';
+import {tick,reconcileOrder,resolveOrderForWebhook} from '@/lib/billing';
 import {purgeExpiredFiles,purgeExpiredUploads} from '@/lib/file-retention';
 import {requireOperationsScheduler} from '@/lib/operations';
-type BillingEvent={id:string;transaction_id:string;attempts:number};
-type BillingOrder={id:string};
+type BillingEvent={id:string;transaction_id:string;body:string;attempts:number};
 export async function POST(request:Request){try{
  await requireOperationsScheduler(request);
- const now=Date.now(),events=await db().prepare("SELECT id,transaction_id,attempts FROM billing_events WHERE status IN ('pending','retry','processing') AND next_at<=? AND lease_until<? ORDER BY created_at LIMIT 25").bind(now,now).all<BillingEvent>();
+ const now=Date.now(),events=await db().prepare("SELECT id,transaction_id,body,attempts FROM billing_events WHERE status IN ('pending','retry','processing') AND next_at<=? AND lease_until<? ORDER BY created_at LIMIT 25").bind(now,now).all<BillingEvent>();
  for(const event of events.results){
   const lock=await db().prepare("UPDATE billing_events SET status='processing',lease_until=?,attempts=attempts+1 WHERE id=? AND lease_until<? AND status!='done'").bind(now+60000,event.id,now).run();if(!lock.meta.changes)continue;
   try{
-   const order=await db().prepare('SELECT id FROM billing_orders WHERE transaction_id=?').bind(event.transaction_id).first<BillingOrder>();
-   if(order)await reconcileOrder(order.id); // tick also verifies pending session IDs; no email-based assignment.
+   // Routage par métadonnées/session/transaction : avant, la recherche par
+   // transaction_id seul ne trouvait jamais une commande pas encore
+   // rapprochée, et l'événement était marqué traité sans effet.
+   let parsed:unknown=null;try{parsed=JSON.parse(event.body);}catch{/* corps illisible : repli transaction */}
+   const orderId=await resolveOrderForWebhook(parsed??{data:{id:event.transaction_id}});
+   if(!orderId)throw new Error('order_not_found_yet'); // réessai borné, pas « done »
+   await reconcileOrder(orderId);
    await db().prepare("UPDATE billing_events SET status='done',lease_until=0 WHERE id=?").bind(event.id).run();
   }catch{await db().prepare("UPDATE billing_events SET status=?,lease_until=0,next_at=?,error='provider_reconciliation_failed' WHERE id=?").bind(event.attempts>=9?'dead':'retry',now+Math.min(3600000,30000*2**event.attempts),event.id).run();}
  }
