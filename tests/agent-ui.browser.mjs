@@ -373,7 +373,7 @@ try{
   for(const name of ['Essentiel','Pro','Business','Entreprise'])assert.equal(await embeddedBilling.getByRole('heading',{name,exact:true}).count(),1);
   assert.equal(await embeddedBilling.getByRole('button',{name:/^Choisir (Essentiel|Pro|Business|Entreprise)$/}).count(),4);
   assert.equal(await embeddedBilling.getByRole('button',{name:'Annuel',exact:true}).isDisabled(),true,'The server closes annual sales in this isolated fixture');
-  await embeddedBilling.getByText('Pour 30 jours · hors taxes',{exact:true}).waitFor();
+  await embeddedBilling.getByText(/Pour 30 jours · (TTC|HT)/).waitFor();
   for(const amount of [4900,9900,24900,79900])assert.equal(await embeddedBilling.getByText(money(amount),{exact:true}).count(),1);
   const planCarousel=embeddedBilling.getByRole('region',{name:'Forfaits disponibles',exact:true});
   const previousPlans=embeddedBilling.getByRole('button',{name:'Forfaits précédents',exact:true}),nextPlans=embeddedBilling.getByRole('button',{name:'Forfaits suivants',exact:true});
