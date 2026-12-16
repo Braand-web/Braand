@@ -175,3 +175,9 @@ jobs:
           node scripts/configure-web-providers.mjs
           curl --fail --silent --show-error https://braand.fun/api/health
           curl --fail --silent --show-error 'https://braand.fun/api/health?check=assistant'
+      # B-74 : smoke post-déploiement, révision exacte exigée. Un échec fait
+      # échouer le run (alerte) sans rien redéployer : corriger puis relancer.
+      - name: Smoke production after deploy (B-74)
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: node scripts/smoke-prod.mjs https://braand.fun
