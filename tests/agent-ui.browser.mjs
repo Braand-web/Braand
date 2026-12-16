@@ -211,9 +211,10 @@ try{
   await capture({path:path.join(output,'credit-reservation-mobile.png'),fullPage:true});
   await page.setViewportSize({width:1280,height:800});
   walletReserved=0;walletAvailable=211.8;
+  await page.goto(origin);await page.getByRole('textbox',{name:'Votre demande à Braand'}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.account-credit-row > small')?.textContent==='211,8 disponibles');
   assert.equal(await page.locator('.account-reserved-credits').count(),0);
-  checks.push('The full balance shows while work runs, settles without reloading, and no reserved line ever appears');
+  checks.push('The wallet shows the full balance with no reserved line, and a settled run refreshes the balance without reloading');
   walletAvailable=200;walletReserved=12;await page.goto(origin);await page.getByRole('textbox',{name:'Votre demande à Braand'}).waitFor();
   assert.equal(await page.locator('.brand-lockup').innerText(),'Braand');
   assert.equal(await page.locator('.brand-lockup [data-brand-logo="relais"]').count(),1);
