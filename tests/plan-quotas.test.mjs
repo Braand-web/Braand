@@ -40,3 +40,25 @@ test('browser concurrency is the catalogue concurrency, not a hard-coded tier', 
   assert.deepEqual(values, [...values].sort((a, b) => a - b));
   assert.ok(PLANS.enterprise.concurrency > PLANS.business.concurrency);
 });
+
+test('matrix: every delivered quota equals the catalogue for all 4 plans', () => {
+  const fields = ['credits','members','spaces','projects','storage','transfer','concurrency','sites',
+    'instantMonthlyMicros','instantPerCallMicros','sandboxMinutes','sandboxCallsPerRun','sandboxCommandSeconds'];
+  for (const field of fields) {
+    const values = PLAN_ORDER.map(plan => PLANS[plan][field]);
+    assert.ok(values.every(v => Number.isFinite(v) && v > 0), `${field} must be positive on every plan (essential/enterprise included)`);
+    assert.deepEqual(values, [...values].sort((a, b) => a - b), `${field} must never shrink on a higher plan`);
+  }
+  // Consumers derive from PLANS, not from a second table.
+  for (const plan of PLAN_ORDER) {
+    assert.equal(instantPlanLimits(plan).monthlyMicros, PLANS[plan].instantMonthlyMicros);
+    assert.equal(instantPlanLimits(plan).perCallMicros, PLANS[plan].instantPerCallMicros);
+    assert.equal(sandboxPlanQuota(plan).minutesPerPeriod, PLANS[plan].sandboxMinutes);
+    assert.equal(sandboxPlanQuota(plan).callsPerRun, PLANS[plan].sandboxCallsPerRun);
+    assert.equal(sandboxPlanQuota(plan).commandSecondsPerRun, PLANS[plan].sandboxCommandSeconds);
+  }
+  for (const file of ['../lib/composio-policy.mjs', '../lib/sandbox-policy.mjs']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(source, /from '\.\/billing-core\.mjs'/, `${file} must read quotas from PLANS`);
+  }
+});

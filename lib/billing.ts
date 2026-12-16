@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {db,config,uid,auditLog} from './server';
 import {AppError} from './core.mjs';
-import {PLANS,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax} from './billing-core.mjs';
+import {PLANS,FREE_PLAN,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax} from './billing-core.mjs';
 import {checkoutResponseSchema,sessionResponseSchema,sessionListSchema,transactionResponseSchema,type BillingProduct,type CreditAllocationRow,type CreditHoldRow,type CreditLotSummary,type Economics,type InvoiceDocument,type InvoiceSeller,type OrderRow,type PaymentSession,type QuoteInput,type QuoteRow,type SubscriptionRow,type TaxRule} from './billing-types';
 import type {ModelRate} from './model-protocol';
 import {WELCOME_CREDITS,WELCOME_DAYS,WELCOME_UNITS,WELCOME_TTL,welcomeDailyCapUnits} from './welcome-credits.mjs';
@@ -66,7 +66,7 @@ export function releaseReadiness(){
 }
 export function catalog(){return {version:CATALOG_VERSION,currency:'XAF',plans:PLANS,packs:PACKS.map(quantity=>({quantity,amount:topupPrice(quantity)})),custom:null,cycles:['period','annual'],annualAvailable:true,checkoutMode:hostedCheckout()?'hosted':'invoiced',tax:hostedCheckout()?{configured:false}:taxStatus(),readiness:releaseReadiness(),free:{credits:WELCOME_CREDITS,days:WELCOME_DAYS,enabled:welcomeDailyCapUnits(config().FREE_DAILY_CREDITS)>=WELCOME_UNITS},renewal:'manual'};}
 export function requireBilling(who:BillingIdentity){if(!roleAllows(who.role,'billing'))throw new AppError('Seul le propriétaire peut gérer les paiements.',403);}
-export async function activeRights(org:string){const sub=await currentSubscription(org);return {subscription:sub,plan:sub?.plan||'free',limits:sub?PLANS[sub.plan as keyof typeof PLANS]:{members:1,spaces:1,projects:2,storage:256*1024**2,transfer:1024**3,concurrency:1}};}
+export async function activeRights(org:string){const sub=await currentSubscription(org);return {subscription:sub,plan:sub?.plan||'free',limits:sub?PLANS[sub.plan as keyof typeof PLANS]:FREE_PLAN};}
 
 // Stable IDs and INSERT OR IGNORE make allocation catch-up safe after crashes.
 export async function allocateDue(org:string,now=Date.now()){
@@ -112,7 +112,12 @@ export async function claimFree(who:BillingIdentity){
 export async function summary(org:string){
  await allocateDue(org);await expireLots(org);
  const now=Date.now();const [wallet,lots,subscription,orders,notifications,invoices,creditNotes]=await Promise.all([
- s('SELECT COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN balance-reserved ELSE 0 END),0) available,COALESCE(SUM(reserved),0) reserved,COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN granted ELSE 0 END),0) granted FROM credit_lots WHERE organization_id=?',now,now,now,now,org).first<{available:number;reserved:number;granted:number}>(),
+ // A18: displayed balance is truly available = lot balance minus lot
+ // reservations minus holds not yet allocated to a lot (never inflated).
+ s(`SELECT MAX(0,COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN balance-reserved ELSE 0 END),0)
+  - COALESCE((SELECT SUM(MAX(0,h.units-COALESCE((SELECT SUM(CASE WHEN a.state='reserved' THEN a.units ELSE a.charged END) FROM credit_allocations a WHERE a.hold_id=h.id),0))) FROM credit_holds h WHERE h.organization_id=? AND h.status IN ('reserved','needs_reconciliation')),0)) available,
+  COALESCE(SUM(reserved),0)+COALESCE((SELECT SUM(MAX(0,h.units-COALESCE((SELECT SUM(CASE WHEN a.state='reserved' THEN a.units ELSE a.charged END) FROM credit_allocations a WHERE a.hold_id=h.id),0))) FROM credit_holds h WHERE h.organization_id=? AND h.status IN ('reserved','needs_reconciliation')),0) reserved,
+  COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN granted ELSE 0 END),0) granted FROM credit_lots WHERE organization_id=?`,now,now,org,org,now,now,org).first<{available:number;reserved:number;granted:number}>(),
  s('SELECT id,source,granted,balance,reserved,starts_at,expires_at,frozen FROM credit_lots WHERE organization_id=? ORDER BY created_at DESC LIMIT 100',org).all<CreditLotSummary>(),currentSubscription(org),
  s('SELECT id,status,amount,currency,product,created_at FROM billing_orders WHERE organization_id=? ORDER BY created_at DESC LIMIT 50',org).all(),
  s('SELECT * FROM billing_notifications WHERE organization_id=? ORDER BY created_at DESC LIMIT 30',org).all(),

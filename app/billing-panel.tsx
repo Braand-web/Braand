@@ -81,7 +81,7 @@ function BillingPanelContent({onSignIn,onChange,embedded=false,initialTab,onTeam
   const verifyOrder=(id:string)=>void act(async()=>{const result=await api<{status:string}>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true');setNotice(statuses[result.status]||result.status);await load();onChange?.();});
   const submitRefund=(id:string)=>void act(async()=>{await api('/api/billing/refund-requests',post({orderId:id,reason}));setRefund('');setReason('');setNotice('Demande enregistrée. Les crédits concernés sont protégés pendant son examen.');await load();});
  const sub=summary?.subscription,owner=embedded?org?.role==='owner':!org||org.role==='owner';
- const priceLabel=catalog?.checkoutMode==='hosted'?'prix de la commande':catalog?.tax?.configured&&catalog.tax.mode==='exclusive'?'hors taxes':catalog?.tax?.configured&&catalog.tax.mode==='inclusive'?'taxes incluses':'taxes calculées avant paiement';
+ const priceLabel=catalog?.checkoutMode==='hosted'?'TTC — prix total de la commande':catalog?.tax?.configured&&catalog.tax.mode==='exclusive'?'HT — total TTC affiché au récapitulatif avant paiement':catalog?.tax?.configured&&catalog.tax.mode==='inclusive'?'TTC (taxes incluses)':'TTC — total affiché avant paiement';
  const headings:Record<string,{title:string;description:string}>={offers:{title:'De l’idée au résultat.',description:'Un forfait pour avancer. Des crédits pour créer.'},topup:{title:'Recharger',description:'Ajoutez des crédits quand votre solde ne suffit plus.'},wallet:{title:'Mes crédits',description:'Votre solde et votre consommation sur la période en cours.'},history:{title:'Paiements',description:'Votre forfait en cours, vos moyens de paiement et vos reçus.'},team:{title:'Mon équipe',description:'Gérez les accès, les espaces et les plafonds de crédits de votre organisation.'}};
  const heading=headings[tab]||headings.offers;
  const reload=()=>{setRefreshing(true);setError('');void load();};
@@ -145,7 +145,7 @@ function CompactOffers({catalog,priceLabel,currentPlan,busy,owner,guest,signInHr
    </div>
   </div>
   {!annualAvailable&&<p id={`${carouselId}-annual-note`} className={styles.compactNote}>Les forfaits annuels sont actuellement indisponibles.</p>}
-  {annual&&<p className={styles.compactNote}>2 mensualités offertes · paiement annuel unique. Les crédits sont renouvelés chaque mois et expirent à la fin de chaque mois d’abonnement.</p>}
+  {annual&&<p className={styles.compactNote}>2 mensualités offertes · paiement annuel unique. Les crédits sont renouvelés à chaque mois d’abonnement (12 allocations) et expirent à la fin de chaque mois d’abonnement. Le forfait 30 jours donne ses crédits pour 30 jours.</p>}
   {guest&&<Guest href={signInHref} onSignIn={onSignIn}/>}
   <div ref={carouselRef} id={carouselId} className={styles.compactPlans} role="region" aria-label="Forfaits disponibles" aria-roledescription="carrousel" tabIndex={0} onKeyDown={event=>{
    if(event.target!==event.currentTarget)return;
@@ -177,7 +177,7 @@ function CompactRecharge({catalog,priceLabel,quantity,setQuantity,available,busy
   <div className={styles.compactSummary}><span>Montant avant récapitulatif</span><strong>{pack?money(pack.amount):'Choisissez un pack'}</strong></div>
   <button type="submit" className={'button primary '+styles.fullButton} disabled={busy||!owner||!valid||!catalog.readiness.enabled}>{busy?'Préparation…':'Vérifier le récapitulatif'}<ArrowUpRight size={15}/></button>
   {!owner&&<p className={styles.compactNote}>Seul le propriétaire peut créer une commande de paiement.</p>}
-  <p className={styles.compactNote}>Les taxes et le total final seront présentés avant votre accord. Les moyens de paiement disponibles seront affichés au règlement.</p>
+  <p className={styles.compactNote}>Le total TTC final sera présenté avant votre accord, sans frais ajouté après. Les moyens de paiement disponibles seront affichés au règlement.</p>
   <p className={styles.compactNote}>Les recharges n’expirent pas pendant la vie du service. Elles ne prolongent pas votre abonnement.</p>
  </form>;
 }

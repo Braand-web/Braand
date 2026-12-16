@@ -5,6 +5,7 @@ import {config, db, uid, authorize, createResource, getResource, updateResource}
 import {AppError} from './core.mjs';
 import {currentSubscription, reserve, settleHold, type BillingIdentity} from './billing';
 import {modelRate} from './metering';
+import {microsToXaf} from './provider-metering.mjs';
 import {instantExplicitlyEnabled} from './execution-policy.mjs';
 import {safeComposioUserId,parseInstantCatalog,instantPlanLimits,parseActualInstantCharge,canonicalJSON,isGenericBrowserTool} from './composio-policy.mjs';
 import {CONNECTOR_CATALOG,allowlistEnforced,classifyConnectorCall,connectorHonestState} from './connector-policy.mjs';
@@ -386,6 +387,9 @@ export async function decideConnectorAction(who:BillingIdentity,id:string,decisi
   const uncertain=call.mode==='instant'&&(actual===null||actual>row.max_micros);
   const status=uncertain?'uncertain':result.resultType==='completed'?'completed':'failed';
   await query('UPDATE connector_actions SET status=?,actual_micros=?,result=?,log_id=? WHERE id=?',status,actual,JSON.stringify(result),result.logId,id).run();
+  // B-31: connector spend joins provider_usage (hold settled separately,
+  // hence hold_id NULL) so the admin margin includes Composio Instant.
+  if(call.mode==='instant'&&actual!==null&&!uncertain)await query("INSERT OR IGNORE INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,request_id,rate,usage,cost_xaf,status,created_at) VALUES (?,?,?,?,NULL,'composio','connector',?,?,?,?,?,'complete',?)",'composio:'+id,who.organization,who.tenant,id,result.logId||null,JSON.stringify({kind:'composio_instant',toolkit:call.toolkit,toolSlug:call.toolSlug}),JSON.stringify({actualMicros:actual}),microsToXaf(actual,modelRate().usdXaf),Date.now()).run();
   if(holdId&&actual!==null&&!uncertain){const units=result.resultType==='failed'?0:Math.min(Math.round(data.maxCredits*100),Math.ceil(Math.round(data.maxCredits*100)*actual/row.max_micros));await settleHold(holdId,units);}
   return syncAction(who,id,status,result);
  }catch(error){
