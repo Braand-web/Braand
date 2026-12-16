@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {db,config,uid,auditLog} from './server';
 import {AppError} from './core.mjs';
-import {PLANS,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax} from './billing-core.mjs';
+import {PLANS,FREE_PLAN,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax} from './billing-core.mjs';
 import {checkoutResponseSchema,sessionResponseSchema,sessionListSchema,transactionResponseSchema,type BillingProduct,type CreditAllocationRow,type CreditHoldRow,type CreditLotSummary,type Economics,type InvoiceDocument,type InvoiceSeller,type OrderRow,type PaymentSession,type QuoteInput,type QuoteRow,type SubscriptionRow,type TaxRule} from './billing-types';
 import type {ModelRate} from './model-protocol';
 import {WELCOME_CREDITS,WELCOME_DAYS,WELCOME_UNITS,WELCOME_TTL} from './welcome-credits.mjs';
@@ -66,7 +66,7 @@ export function releaseReadiness(){
 }
 export function catalog(){return {version:CATALOG_VERSION,currency:'XAF',plans:PLANS,packs:PACKS.map(quantity=>({quantity,amount:topupPrice(quantity)})),custom:null,cycles:['period','annual'],annualAvailable:true,checkoutMode:hostedCheckout()?'hosted':'invoiced',tax:hostedCheckout()?{configured:false}:taxStatus(),readiness:releaseReadiness(),free:{credits:WELCOME_CREDITS,days:WELCOME_DAYS,enabled:Number(config().FREE_DAILY_CREDITS||0)>=WELCOME_CREDITS},renewal:'manual'};}
 export function requireBilling(who:BillingIdentity){if(!roleAllows(who.role,'billing'))throw new AppError('Seul le propriétaire peut gérer les paiements.',403);}
-export async function activeRights(org:string){const sub=await currentSubscription(org);return {subscription:sub,plan:sub?.plan||'free',limits:sub?PLANS[sub.plan as keyof typeof PLANS]:{members:1,spaces:1,projects:2,storage:256*1024**2,transfer:1024**3,concurrency:1}};}
+export async function activeRights(org:string){const sub=await currentSubscription(org);return {subscription:sub,plan:sub?.plan||'free',limits:sub?PLANS[sub.plan as keyof typeof PLANS]:FREE_PLAN};}
 
 // Stable IDs and INSERT OR IGNORE make allocation catch-up safe after crashes.
 export async function allocateDue(org:string,now=Date.now()){
