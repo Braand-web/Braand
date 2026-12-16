@@ -122,8 +122,8 @@ try {
   await check('Failed jobs create one durable alert and one outbox entry; no secrets are recorded',async()=>{
     await ops.runTrackedJob('fixture','fixture:failure',async()=>{throw new Error('fixture-sensitive-error-never-store');});
     await ops.runTrackedJob('fixture','fixture:failure',async()=>{throw new Error('not-run');});
-    assert.equal(source.sql.prepare("SELECT count(*) n FROM operations_alerts WHERE id='job:fixture:failure'").get().n,1);
-    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id='job:fixture:failure'").get().n,1);
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM operations_alerts WHERE id='job:fixture:failed'").get().n,1);
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id='job:fixture:failed'").get().n,1);
     assert(!JSON.stringify(source.sql.prepare('SELECT * FROM operations_jobs').all()).includes('sensitive'));
     const row=source.sql.prepare("SELECT status FROM operations_jobs WHERE id='fixture:failure'").get();assert.equal(row.status,'failed');
   });
@@ -137,7 +137,7 @@ try {
   await check('Configured sandbox emails use explicit recipient and idempotency; repeated dispatch does not resend',async()=>{
     env.RESEND_TEST_RECIPIENT='recipient@test.invalid';
     const result=await email.dispatchOperationalNotifications();assert.equal(result.sent,1);
-    assert.equal(calls[0].options.headers['Idempotency-Key'],'braand-ops/job:fixture:failure');
+    assert.equal(calls[0].options.headers['Idempotency-Key'],'braand-ops/job:fixture:failed');
     assert.deepEqual(JSON.parse(calls[0].options.body).to,['recipient@test.invalid']);
     await email.dispatchOperationalNotifications();assert.equal(calls.length,1);
   });
@@ -374,7 +374,8 @@ try {
       // Steps that keep getting cut off end as a failed backup with an alert, not an endless retry.
       const stuck=await backups.startBackup(later+21*3600000);source.sql.prepare('UPDATE operations_backup_progress SET attempts=6 WHERE id=?').run(stuck.id);
       const ended=await backups.advanceBackup(now+2);assert.equal(ended.status,'failed');assert.equal(ended.errorCode,'backup_step_interrupted');
-      assert.equal(source.sql.prepare("SELECT category FROM operations_alerts WHERE id=?").get('backup:'+stuck.id).category,'backup_failed');
+      const stuckAlert=source.sql.prepare("SELECT category,target FROM operations_alerts WHERE id='backup:failed'").get();
+    assert.equal(stuckAlert.category,'backup_failed');assert.equal(stuckAlert.target,'backup_step_interrupted','one stable alert, error code as target');
       assert.equal(source.sql.prepare('SELECT count(*) n FROM operations_backups').get().n,before+1);
     });
   });
@@ -387,6 +388,60 @@ try {
     assert.equal(orphan.status,'uncertain');assert.equal(orphan.error_code,'job_interrupted');assert.equal(orphan.lease_token,null);
     assert.equal(source.sql.prepare("SELECT status FROM operations_jobs WHERE id='fixture:live-slot'").get().status,'running');
     let executions=0;await ops.runTrackedJob('fixture','fixture:orphan-old-slot',async()=>{executions++;},now);assert.equal(executions,0);
+  });
+
+  await check('Alerts dedupe by cause, reopen after resolution, and legacy slot noise is swept with an audit trail',async()=>{
+    const t=Date.now();
+    await ops.raiseOperationalAlert('cron:billing','scheduled_task_failed','billing:503',t);
+    await ops.raiseOperationalAlert('cron:billing','scheduled_task_failed','billing:503',t+300000);
+    let row=source.sql.prepare("SELECT status,observations FROM operations_alerts WHERE id='cron:billing'").get();
+    assert.equal(row.status,'open');assert.equal(row.observations,2,'repeated ticks bump one alert');
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id='cron:billing'").get().n,1,'one notification');
+    await ops.resolveOperationalAlert('cron:billing',t+600000,'scheduled_task_succeeded');
+    await ops.raiseOperationalAlert('cron:billing','scheduled_task_failed','billing:503',t+900000);
+    row=source.sql.prepare("SELECT status,first_seen_at FROM operations_alerts WHERE id='cron:billing'").get();
+    assert.equal(row.status,'open','a resolved alert reopens on recurrence');assert.equal(row.first_seen_at,t+900000);
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id LIKE 'cron:billing:reopen:%'").get().n,1,'reopen notifies again');
+    await ops.resolveOperationalAlert('cron:billing',t+960000,'scheduled_task_succeeded');
+    // Pre-fix noise: slot/day/uuid ids that no success path could resolve.
+    const legacy=[['cron:111:billing','scheduled_task_failed','billing:503'],['cron:112:billing','scheduled_task_failed','billing:503'],
+      ['platform:999','scheduled_task_failed','platform'],['backup:start:20260101','job_blocked','backup_key_missing'],
+      ['backup_capacity:11111111-1111-4111-8111-111111111111','backup_capacity','11111111-1111-4111-8111-111111111111'],
+      ['provider_cost_threshold:2026-01-01','provider_cost_threshold','2026-01-01'],
+      ['backup:22222222-2222-4222-8222-222222222222','backup_failed','22222222-2222-4222-8222-222222222222'],
+      ['job:monitor:111','job_blocked','monitor:111']];
+    for(const [id,category,target] of legacy){
+      source.sql.prepare("INSERT INTO operations_alerts(id,category,target,status,observations,first_seen_at,last_seen_at) VALUES (?,?,?,'open',1,?,?)").run(id,category,target,t-40*86400000,t-40*86400000);
+      source.sql.prepare("INSERT INTO notification_outbox(id,template,payload,status,created_at,updated_at) VALUES (?,'operations_alert','{}','blocked',?,?)").run(id,t-40*86400000,t-40*86400000);
+    }
+    const swept=await ops.sweepLegacyOperationalAlerts(t);
+    assert.ok(swept.resolved>=legacy.length,'swept '+swept.resolved);
+    for(const [id] of legacy){
+      assert.equal(source.sql.prepare('SELECT status FROM operations_alerts WHERE id=?').get(id).status,'resolved',id);
+      assert.equal(source.sql.prepare('SELECT count(*) n FROM notification_outbox WHERE id=?').get(id).n,0,'never-sent legacy outbox purged: '+id);
+    }
+    const audit=source.sql.prepare("SELECT detail FROM audit WHERE action='ops.alerts_auto_resolved' ORDER BY created_at DESC LIMIT 1").get();
+    assert.ok(audit&&JSON.parse(audit.detail).reason,'sweep is audited');
+    const again=await ops.sweepLegacyOperationalAlerts(t);
+    assert.equal(again.resolved,0,'sweep is idempotent');
+  });
+  await check('Entity alerts auto-resolve when the condition clears; a failed backup backs off instead of restarting every tick',async()=>{
+    const t=Date.now();
+    source.sql.prepare("INSERT INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,rate,status,created_at) VALUES ('usage-unknown-1','ops-owner','ops-owner','run-x','hold-x','fixture','chat','{}','unknown',?)").run(t-7200000);
+    await ops.scanOperationalIncidents(t);
+    const open=source.sql.prepare("SELECT id FROM operations_alerts WHERE category='provider_cost_unknown' AND status='open'").all();
+    assert.ok(open.length>=1,'unknown cost raises an alert');
+    source.sql.prepare("UPDATE provider_usage SET status='complete' WHERE id='usage-unknown-1'").run();
+    await ops.scanOperationalIncidents(t+60000);
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM operations_alerts WHERE category='provider_cost_unknown' AND status='open'").get().n,0,'reconciled cost auto-resolves');
+    // Backup backoff: a fresh failure must not restart on the next tick.
+    await withBackupBindings(source.binding,media.binding,archives.binding,async()=>{
+      source.sql.prepare("INSERT INTO operations_backup_progress(id,phase,state,attempts,error_code,created_at,updated_at) VALUES ('backoff-fixture','failed','{}',6,'backup_too_large',?,?)").run(t+71*3600000,t+71*3600000);
+      const started=await backups.startBackup(t+71*3600000+60000);
+      assert.equal(started.status,'backoff','no immediate restart after failure: '+JSON.stringify(started));
+      assert.ok(started.retryAfter>t+71*3600000+60000);
+      source.sql.prepare("DELETE FROM operations_backup_progress WHERE id='backoff-fixture'").run();
+    });
   });
   console.log(`${checks} production operations checks passed. SQLite/crypto recovery is real; Resend and R2 were simulated. No external mail or production restore.`);
 } finally {globalThis.fetch=originalFetch;source.sql.close();}

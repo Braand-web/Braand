@@ -1,0 +1,43 @@
+name: Backup and restore drill (B-11/B-12)
+
+# Drill de restauration rejouable : backup chiffré réel (AES-GCM, SQLite réel,
+# milliers de lignes paginées) puis restauration complète dans une base et un
+# bucket vides distincts, avec vérification octet par octet des objets.
+# R2 et Resend sont simulés dans le test ; la restauration de production reste
+# interdite par le code (restoreEncryptedBackup exige test/staging).
+# Lançable à la main : gh workflow run backup-drill.yml --ref lot/ops-alerts
+# Après déploiement, vérifier la purge des alertes ops en production avec :
+#   gh workflow run inspect-sessions.yml
+# (section operations-alerts : les compteurs par catégorie doivent s'effondrer
+# dès le premier operations-tick, le sweep legacy étant audité dans `audit`.)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: braand-backup-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    name: Encrypted backup + restore drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Backup, restore drill and alert lifecycle
+        run: node tests/production-operations.integration.mjs
+      - name: Scheduler alert dedupe and auto-resolve
+        run: node tests/worker-scheduler.integration.mjs
+      - name: Production health (read-only)
+        run: curl --fail --silent --show-error https://braand.fun/api/health
