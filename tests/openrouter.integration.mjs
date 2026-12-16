@@ -123,8 +123,8 @@ await check('A rate-limited call is retried once the provider frees up, then bil
  assert.equal(calls.filter(c=>c.url.endsWith('/messages')).length,before+2);assert.equal(sql.prepare('SELECT COUNT(*) n FROM provider_usage WHERE run_id=?').get(b.runId).n,1);
  await finish(b,'completed');
 });
-await check('Server error is unresolved and no automatic generation retry occurs',async()=>{
- reset('http503');const b=await budget(),before=calls.filter(c=>c.url.endsWith('/messages')).length;const response=await meter.meteredMessage(b,'master',body,signal());assert.equal(response.status,503);assert.equal(row(b).status,'unknown');await finish(b);assert.equal(hold(b).status,'needs_reconciliation');assert.equal(calls.filter(c=>c.url.endsWith('/messages')).length,before+1);
+await check('Server error retries bounded times before any token, then final refusal frees the budget',async()=>{
+ reset('http503');const b=await budget(),before=calls.filter(c=>c.url.endsWith('/messages')).length;const response=await meter.meteredMessage(b,'master',body,signal());assert.equal(response.status,503);assert.equal(row(b).status,'rejected');await finish(b);assert.equal(calls.filter(c=>c.url.endsWith('/messages')).length,before+4);
  await billing.settleHold(b.holdId,0);
 });
 await check('SSE error remains visible and cannot fabricate a successful consumption',async()=>{
@@ -144,8 +144,8 @@ await check('A failed run that streamed text retains and later settles its real 
 await check('Malformed SSE rejects the reader and retains an unresolved cost',async()=>{
  reset('invalid_sse');generationAvailable=false;const b=await budget(),response=await meter.meteredMessage(b,'master',body,signal());await assert.rejects(()=>response.text());assert.equal(row(b).status,'unknown');await finish(b,'failed');assert.equal(hold(b).status,'needs_reconciliation');assert.equal(hold(b).actual,null);await billing.settleHold(b.holdId,0);
 });
-await check('Network interruption is tracked without issuing a second generation',async()=>{
- reset('network');const b=await budget(),before=calls.length;await assert.rejects(()=>meter.meteredMessage(b,'master',body,signal()),/simulated network/);assert.equal(row(b).status,'unknown');assert.equal(calls.length,before+1);await finish(b,'failed');assert.equal(hold(b).status,'needs_reconciliation');assert.equal(hold(b).actual,null);await billing.settleHold(b.holdId,0);
+await check('Network interruption retries once when nothing was received, then is tracked unresolved',async()=>{
+ reset('network');const b=await budget(),before=calls.length;await assert.rejects(()=>meter.meteredMessage(b,'master',body,signal()),/simulated network/);assert.equal(row(b).status,'unknown');assert.equal(calls.length,before+2);await finish(b,'failed');assert.equal(hold(b).status,'needs_reconciliation');assert.equal(hold(b).actual,null);await billing.settleHold(b.holdId,0);
 });
 await check('Missing generation identifier cannot turn an estimate into confirmed cost',async()=>{
  reset('missing_id');const b=await budget();await (await meter.meteredMessage(b,'master',body,signal())).text();assert.equal(row(b).request_id,null);assert.equal(row(b).status,'estimated');await finish(b);assert.equal(hold(b).status,'needs_reconciliation');await billing.settleHold(b.holdId,0);

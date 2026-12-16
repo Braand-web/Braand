@@ -94,7 +94,8 @@ await check('master discovers metadata, explicitly reads a method and receives i
  for(const method of SKILL_CATALOG){
   // Community methods are summarised by domain, Delio imports are grouped by
   // category; curated methods are listed individually.
-  if(method.community){assert.ok(!initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);assert.match(initial.body.system[0].text,/Méthodes communautaires importées, non revues une à une/);}
+  if(method.modelInvocation===false){/* disabled skills never trigger (B-10, unit-covered) */}
+  else if(method.community){assert.ok(!initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);assert.match(initial.body.system[0].text,/Méthodes communautaires importées, non revues une à une/);}
   else if(method.delio)assert.ok(initial.body.system[0].text.includes(method.id),method.id);
   else assert.ok(initial.body.system[0].text.includes(method.id+' ['+method.category+'] : '+method.title),method.id);
   const files=await method.load('SKILL.md',BUCKET);
@@ -215,9 +216,11 @@ await check('settings metadata requires identity and workspace access and never 
  try{
   const response=await skillsRoute.GET(new Request('https://braand.test/api/skills'));
   assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');
-  const dto=await response.json();assert.equal(dto.skills.length,501);
-  assert.ok(dto.skills.some(item=>item.id==='braand-meeting-actions'));
-  assert.ok(dto.skills.every(item=>Object.keys(item).sort().join(',')==='capability,category,description,id,title,version'));
+  const dto=await response.json();assert.equal(dto.items.length,501);
+  assert.ok(dto.skills.length<dto.items.length);
+  assert.ok(dto.items.some(item=>item.id==='braand-meeting-actions'));
+  assert.ok(dto.items.some(item=>item.origin==='imported-unreviewed'));
+  assert.ok(dto.skills.every(item=>Object.keys(item).sort().join(',')==='capability,category,description,id,license,modelInvocation,origin,reviewed,title,version'));
   const foreign=await skillsRoute.GET(new Request('https://braand.test/api/skills',{headers:{'x-braand-workspace':'another-client'}}));assert.equal(foreign.status,403);
   const packed=packManifest.entries.find(entry=>!entry.augment),reference='SKILL.md';
   const asset=await skillAssetRoute.GET(new Request('https://braand.test/api/skills/'+packed.id+'/asset?reference='+encodeURIComponent(reference)),{params:Promise.resolve({id:packed.id})});assert.equal(asset.status,200);assert.match(asset.headers.get('content-disposition'),/^attachment;/);

@@ -45,15 +45,15 @@ await check('Historical ten-credit grants retain their original amount and deadl
  const lot=sql.prepare("SELECT * FROM credit_lots WHERE id='free:owner'").get();
  assert.equal(lot.granted,1000);assert.equal(lot.expires_at,issued+7*86400000);assert.equal((await b.summary('owner')).wallet.available,10);
 });
-await check('Usage does not reserve a wallet and settlement is idempotent',async()=>{const h=await b.reserve(who,'reservation-test',800);assert.equal((await b.reserve(who,'reservation-test',800)).id,h.id);assert.equal((await b.summary('owner')).wallet.available,10);assert.equal((await b.summary('owner')).wallet.reserved,0);await b.settleHold(h.id,500);await b.settleHold(h.id,900);assert.equal((await b.summary('owner')).wallet.available,5);});
+await check('Available balance excludes holds and settlement is idempotent',async()=>{const h=await b.reserve(who,'reservation-test',800);assert.equal((await b.reserve(who,'reservation-test',800)).id,h.id);assert.equal((await b.summary('owner')).wallet.available,2);assert.equal((await b.summary('owner')).wallet.reserved,8);await b.settleHold(h.id,500);await b.settleHold(h.id,900);assert.equal((await b.summary('owner')).wallet.available,5);});
 await check('Concurrent admission shares a funded ceiling without a visible reservation',async()=>{
  const now=Date.now(),person={...who,organization:'concurrent-org'};
  sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,created_at) VALUES (?,?,?,?,?,?,?,?)').run('concurrent-lot',person.organization,'free','concurrent',1500,1500,now,now);
  const admitted=await Promise.allSettled([b.reserve(person,'concurrent-a',1000),b.reserve(person,'concurrent-b',1000)]);
  assert.equal(admitted.filter(x=>x.status==='fulfilled').length,1);
  const first=admitted.find(x=>x.status==='fulfilled').value;
- assert.equal((await b.summary(person.organization)).wallet.available,15);
- assert.equal((await b.summary(person.organization)).wallet.reserved,0);
+ assert.equal((await b.summary(person.organization)).wallet.available,5);
+ assert.equal((await b.summary(person.organization)).wallet.reserved,10);
  const second=await b.reserve(person,'concurrent-c',1000,{upToAvailable:true});assert.equal(second.units,500);
  await assert.rejects(()=>b.reserve(person,'concurrent-d',1),e=>e.code==='insufficient_credits');
  await Promise.all([b.settleHold(first.id,800),b.settleHold(second.id,400)]);
