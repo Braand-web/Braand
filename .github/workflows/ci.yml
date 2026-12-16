@@ -164,8 +164,9 @@ jobs:
           echo "::add-mask::$MIGRATION_TOKEN"
           printf '%s' "$MIGRATION_TOKEN" | npx --no-install wrangler secret put MIGRATION_TOKEN --config .wrangler/deploy/production-live.json
           npx --no-install wrangler deploy --config .wrangler/deploy/production-live.json --no-x-provision --keep-vars --message "Verified production ${GITHUB_SHA}"
-          curl --fail --silent --show-error -X POST -H "x-migration-token: $MIGRATION_TOKEN" https://braand.fun/api/internal/migrate
-          echo
+          MIGRATE_BODY="$(curl --silent --show-error -w '\n%{http_code}' -X POST -H "x-migration-token: $MIGRATION_TOKEN" https://braand.fun/api/internal/migrate)"
+          echo "$MIGRATE_BODY"
+          test "$(echo "$MIGRATE_BODY" | tail -1)" = "200"
           npx --no-install wrangler secret delete MIGRATION_TOKEN --config .wrangler/deploy/production-live.json
           curl --fail --silent --show-error https://braand.fun/api/health
           node scripts/check-production-brain.mjs

@@ -16,6 +16,49 @@ function tokenMatches(given: string | null, expected: string) {
   return diff === 0;
 }
 
+// Split a migration file into statements. Drizzle files mark statement
+// boundaries with "--> statement-breakpoint"; trigger bodies stay whole
+// (D1 exec() chokes on them, prepare().run() takes them as one statement).
+export function splitStatements(sql: string): string[] {
+  const statements: string[] = [];
+  for (const chunk of sql.split(/^--> statement-breakpoint\s*$/m)) {
+    const body = chunk.trim();
+    if (!body.replace(/--.*$/gm, '').trim()) continue;
+    if (/CREATE\s+(TEMP\s+|TEMPORARY\s+)?TRIGGER\b/i.test(body)) {
+      statements.push(body.replace(/;\s*$/, ''));
+      continue;
+    }
+    let current = '';
+    let inString = false;
+    let inLineComment = false;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      const next = body[i + 1] || '';
+      if (inLineComment) {
+        current += ch;
+        if (ch === '\n') inLineComment = false;
+        continue;
+      }
+      if (inString) {
+        current += ch;
+        if (ch === "'" && next === "'") { current += next; i++; }
+        else if (ch === "'") inString = false;
+        continue;
+      }
+      if (ch === '-' && next === '-') { inLineComment = true; current += ch; continue; }
+      if (ch === "'") { inString = true; current += ch; continue; }
+      if (ch === ';') {
+        if (current.replace(/--.*$/gm, '').trim()) statements.push(current.trim());
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    if (current.replace(/--.*$/gm, '').trim()) statements.push(current.trim());
+  }
+  return statements;
+}
+
 export async function POST(request: Request) {
   try {
     const expected = config().MIGRATION_TOKEN;
@@ -24,16 +67,25 @@ export async function POST(request: Request) {
       throw new AppError('Jeton de migration invalide.', 403, 'migration_forbidden');
     }
     const database = db();
-    await database.exec(
+    await database.prepare(
       'CREATE TABLE IF NOT EXISTS d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)',
-    );
+    ).run();
     const appliedRows = await database.prepare('SELECT name FROM d1_migrations').all<{name: string}>();
     const applied = new Set(appliedRows.results.map(row => row.name));
     const done: string[] = [];
     const skipped: string[] = [];
     for (const migration of PENDING_MIGRATIONS as {name: string; sql: string}[]) {
       if (applied.has(migration.name)) { skipped.push(migration.name); continue; }
-      await database.exec(migration.sql);
+      try {
+        for (const statement of splitStatements(migration.sql)) {
+          await database.prepare(statement).run();
+        }
+      } catch (error) {
+        return Response.json(
+          {applied: done, skipped, failed: migration.name, error: error instanceof Error ? error.message.slice(0, 300) : 'unknown'},
+          {status: 500, headers: {'Cache-Control': 'no-store'}},
+        );
+      }
       await database.prepare('INSERT INTO d1_migrations(name) VALUES (?)').bind(migration.name).run();
       done.push(migration.name);
     }
