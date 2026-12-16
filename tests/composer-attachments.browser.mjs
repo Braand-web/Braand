@@ -82,7 +82,7 @@ try{
     await page.goto(origin+(securePreview?'/':'/?legacy=1'));await page.locator('.home-composer textarea').waitFor();
     if(securePreview){const data=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=150;const context=canvas.getContext('2d');const sky=context.createLinearGradient(0,0,0,150);sky.addColorStop(0,'#b9d6f0');sky.addColorStop(1,'#f5dfc5');context.fillStyle=sky;context.fillRect(0,0,150,150);context.fillStyle='#fff0c0';context.beginPath();context.arc(111,43,17,0,Math.PI*2);context.fill();context.fillStyle='#477f77';context.beginPath();context.moveTo(0,116);context.lineTo(53,56);context.lineTo(101,116);context.fill();context.fillStyle='#6c947c';context.beginPath();context.moveTo(48,118);context.lineTo(101,67);context.lineTo(150,119);context.fill();context.fillStyle='#91a577';context.fillRect(0,118,150,32);return canvas.toDataURL('image/png').split(',')[1];});png=Buffer.from(data,'base64');}
     const field=page.locator('.composer textarea'),composer=page.locator('.composer');
-    const controls=()=>page.locator('.composer-tools').evaluate(node=>{const clone=node.cloneNode(true);clone.querySelectorAll('[disabled]').forEach(button=>button.removeAttribute('disabled'));return clone.outerHTML;});
+    const controls=()=>page.locator('.composer-tools').evaluate(node=>{const clone=node.cloneNode(true);clone.querySelectorAll('[disabled]').forEach(button=>button.removeAttribute('disabled'));const counter=clone.querySelector('.composer-counter');if(counter)counter.textContent='';return clone.outerHTML;});
     const before=await controls(),empty=await composer.boundingBox();
     if(width>=768)assert.equal(empty.height,66); // folded composer incl. credit-cap selector
     if(securePreview){
