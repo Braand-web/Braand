@@ -22,12 +22,18 @@ test("mesure sessions: every query is an aggregate without content or identity",
     // Les identifiants ne vivent que dans COUNT(DISTINCT …), jamais en sortie.
     const withoutDistinct = query.sql
       .replace(/COUNT\(DISTINCT\s+(?:CASE\b.*?END|\w+)\)/gis, "COUNT(*)")
-      .replace(/\bON\s+[\w.]+=[\w.]+/gi, "ON jointure");
+      .replace(/\bON\s+[\w.]+=[\w.]+/gi, "ON jointure")
+      // Présence booléenne (étape du funnel) et regroupement agrégé :
+      // l'identifiant n'est ni lu ni sorti, seul le comptage l'est.
+      .replace(/\b\w+_id\s+IS\s+(NOT\s+)?NULL\b/gi, "presence")
+      .replace(/GROUP BY \w+_id\b/gi, "GROUP BY agrege");
     assert.doesNotMatch(withoutDistinct, /\b\w+_id\b/i, `${query.id}: identifiant hors COUNT(DISTINCT)`);
   }
   for (const id of ["users", "sessions", "funnel", "runs-by-day", "agent-work",
     "agent-steps-abandoned", "tool-usage", "provider-usage", "model-latency",
-    "credit-holds", "credit-ledger", "billing-orders", "support",
+    "credit-holds", "credit-ledger", "billing-orders", "billing-orders-by-product",
+    "billing-abandon-stage", "billing-expired-delay", "billing-orders-repeat",
+    "billing-quotes-funnel", "billing-price-gap", "billing-webhook-events", "support",
     "feedback-satisfaction", "operations-alerts", "traffic-by-day",
     "connections", "browser-sessions"]) {
     assert.ok(INSPECT_QUERIES.some((q) => q.id === id), `section manquante: ${id}`);
@@ -37,6 +43,11 @@ test("mesure sessions: every query is an aggregate without content or identity",
   assert.ok(validateAggregateQuery("DELETE FROM runs").length > 0);
   assert.ok(validateAggregateQuery("SELECT * FROM runs").length > 0);
   assert.ok(validateAggregateQuery("SELECT status FROM runs").length > 0);
+  // La présence booléenne d'une session est mesurable, sa valeur ne l'est pas.
+  assert.deepEqual(validateAggregateQuery(
+    "SELECT COUNT(*) AS n FROM billing_orders WHERE session_id IS NULL"), []);
+  assert.ok(validateAggregateQuery(
+    "SELECT session_id, COUNT(*) AS n FROM billing_orders GROUP BY session_id").length > 0);
 });
 
 test("mesure sessions: every table exists in the drizzle schema sources", () => {
@@ -70,7 +81,9 @@ const STUB_SCHEMA = {
   traffic_visitors: "day TEXT, scope TEXT, key TEXT, hash TEXT",
   messages: "workspace_id TEXT, role TEXT, created_at INTEGER",
   resources: "workspace_id TEXT, kind TEXT, status TEXT",
-  billing_orders: "organization_id TEXT, status TEXT, amount INTEGER, created_at INTEGER",
+  billing_orders: "id TEXT, organization_id TEXT, quote_id TEXT, status TEXT, amount INTEGER, product TEXT, session_id TEXT, transaction_id TEXT, payment_environment TEXT, reconcile_attempts INTEGER, next_reconcile_at INTEGER, created_at INTEGER, updated_at INTEGER",
+  billing_quotes: "id TEXT, created_at INTEGER, expires_at INTEGER",
+  billing_events: "event_type TEXT, status TEXT, attempts INTEGER, created_at INTEGER",
   workspaces: "id TEXT",
   organizations: "id TEXT",
   organization_members: "active INTEGER",
@@ -102,7 +115,12 @@ test("mesure sessions: every query executes against a stub SQLite schema", () =>
   db.exec(`INSERT INTO runs VALUES ('completed', ${now}), ('failed', ${now})`);
   db.exec(`INSERT INTO messages VALUES ('w1', 'user', ${now})`);
   db.exec(`INSERT INTO resources VALUES ('w1', 'deliverable', 'saved')`);
-  db.exec(`INSERT INTO billing_orders VALUES ('o1', 'paid', 4900, ${now})`);
+  db.exec(`INSERT INTO billing_orders(id,organization_id,quote_id,status,amount,product,session_id,transaction_id,payment_environment,reconcile_attempts,next_reconcile_at,created_at,updated_at)
+    VALUES ('ord1','o1','q1','paid',4900,'{"kind":"subscription","plan":"essential","cycle":"period","amount":4900,"total":4900}','s1','t1','live',1,0,${now},${now}),
+           ('ord2','o1','q2','expired',9900,'{"kind":"subscription","plan":"pro","cycle":"period","amount":9900,"total":9900}','s2',NULL,'live',3,0,${now - 3600000},${now - 1800000}),
+           ('ord3','o2','q3','expired',5000,'{"kind":"topup","amount":5000,"total":5000}',NULL,NULL,'live',0,0,${now - 7200000},${now - 7000000})`);
+  db.exec(`INSERT INTO billing_quotes VALUES ('q1', ${now}, ${now + 900000}), ('q9', ${now - 3600000}, ${now - 2700000})`);
+  db.exec(`INSERT INTO billing_events VALUES ('transaction.success', 'done', 1, ${now})`);
   db.exec(`INSERT INTO traffic_daily VALUES (date('now'), 'app', 'public-v2', 'views', '', 12)`);
   db.exec(`INSERT INTO model_latency_samples VALUES ('m1', 1000, 200, ${now}), ('m1', 3000, 400, ${now})`);
   for (const query of INSPECT_QUERIES) {
@@ -115,6 +133,17 @@ test("mesure sessions: every query executes against a stub SQLite schema", () =>
   assert.equal(funnel.premier_livrable_espaces, 1);
   assert.equal(funnel.premier_paiement_organisations, 1);
   assert.equal(funnel.visites_vues_30j, 12);
+  const stage = db.prepare(INSPECT_QUERIES.find((q) => q.id === "billing-abandon-stage").sql).all();
+  assert.equal(stage.find((r) => r.status === "expired" && r.etape === "session_sans_transaction").n, 1);
+  assert.equal(stage.find((r) => r.status === "expired" && r.etape === "sans_session").n, 1);
+  const byProduct = db.prepare(INSPECT_QUERIES.find((q) => q.id === "billing-orders-by-product").sql).all();
+  assert.equal(byProduct.find((r) => r.plan === "pro" && r.status === "expired").montant_xaf, 9900);
+  const repeat = db.prepare(INSPECT_QUERIES.find((q) => q.id === "billing-orders-repeat").sql).all();
+  assert.deepEqual(repeat.map((r) => [r.commandes_par_organisation, r.organisations]), [[1, 1], [2, 1]]);
+  const quotes = db.prepare(INSPECT_QUERIES.find((q) => q.id === "billing-quotes-funnel").sql).all()[0];
+  assert.deepEqual([quotes.devis_30j, quotes.convertis_en_commande, quotes.expires_sans_commande], [2, 1, 1]);
+  const gap = db.prepare(INSPECT_QUERIES.find((q) => q.id === "billing-price-gap").sql).all();
+  assert.ok(gap.every((r) => r.ecarts === 0));
   const users = db.prepare(INSPECT_QUERIES.find((q) => q.id === "users").sql).all()[0];
   assert.equal(users.nouveaux_7j, 1);
   assert.equal(users.nouveaux_30j, 1);
