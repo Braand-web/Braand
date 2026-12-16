@@ -54,3 +54,7 @@
   .cardTitle{font-size:13px}
   .cardResult{font-size:12px;line-height:1.4}
 }
+@media(max-height:820px){
+  .head p{display:none}
+  .cardResult{display:none}
+}
