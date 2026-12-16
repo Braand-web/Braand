@@ -12,6 +12,7 @@ import {enforceRateLimit} from '@/lib/rate-limit';
 import {pollMediaProposal} from '@/lib/media-jobs';
 import {linkMediaWork,wakeWorkForResource} from '@/lib/work';
 import {advanceMediaPlan,approveMediaPlan,mediaPlanState} from '@/lib/media-plans';
+import {estimatedCostXaf} from '@/lib/provider-metering.mjs';
 export async function POST(request:Request,context:{params:Promise<{id:string}>}){try{
  const who=await identity(request,'approve'),{tenant}=who,{id}=await context.params;
  await enforceRateLimit('approval_decide',request,who.user.userId);
@@ -50,7 +51,7 @@ export async function POST(request:Request,context:{params:Promise<{id:string}>}
   await linkMediaWork(tenant,id,hold.id);
   const externalId=await submitFal(model.id,payload.input);
   await db().prepare("UPDATE operations SET status='waiting_external',external_id=?,updated_at=? WHERE id=?").bind(externalId,Date.now(),opId).run();
-  await db().prepare("INSERT OR IGNORE INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,request_id,rate,usage,status,created_at) VALUES (?,?,?,?,?,'fal','creative',?,?,?,'unknown',?)").bind('fal:'+opId,who.organization,tenant,opId,hold.id,externalId,JSON.stringify({costCeilingXaf:model.costCeilingXaf,verifiedAt:model.verifiedAt}),JSON.stringify({model:model.id}),Date.now()).run();
+  await db().prepare("INSERT OR IGNORE INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,request_id,rate,usage,cost_xaf,status,created_at) VALUES (?,?,?,?,?,'fal','creative',?,?,?,?, 'estimated',?)").bind('fal:'+opId,who.organization,tenant,opId,hold.id,externalId,JSON.stringify({costCeilingXaf:model.costCeilingXaf,verifiedAt:model.verifiedAt}),JSON.stringify({model:model.id}),estimatedCostXaf(model.costCeilingXaf),Date.now()).run();
   await updateResource(tenant,id,version,{status:'generating'});
   await auditLog(tenant,who.user.userId,'media.approved',id,{version,maxCredits:amount});
   return Response.json({operationId:opId,status:'waiting_external'});

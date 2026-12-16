@@ -6,6 +6,7 @@ import {browserCleanup} from './browser';
 import {browserRPCCleanup} from './browser-runtime';
 import {ensureModelPricing} from './model-pricing';
 import {reconcileOpenRouterUsage} from './metering';
+import {evaluateCostAlerts} from './provider-metering.mjs';
 
 const encoder = new TextEncoder();
 const reference = (value: string) => /^[a-zA-Z0-9:_-]{1,180}$/.test(value);
@@ -87,6 +88,17 @@ export async function scanOperationalIncidents(now = Date.now()) {
       await raiseOperationalAlert(check.category + ':' + hash,check.category,hash,now); observed++;
     }
   }
+  // B-32: daily provider-cost and signup thresholds (env-tunable). The
+  // alert target is the UTC day only; values stay in the operations view.
+  try {
+    const since=now-86400000;
+    const cost=await db().prepare("SELECT COALESCE(SUM(cost_xaf),0) xaf FROM provider_usage WHERE created_at>? AND status IN ('complete','estimated')").bind(since).first<{xaf:number}>();
+    const signups=await db().prepare('SELECT COUNT(*) n FROM auth_users WHERE created_at>?').bind(since).first<{n:number}>().catch(()=>({n:0}));
+    const day=new Date(now).toISOString().slice(0,10);
+    for(const alert of evaluateCostAlerts({costXaf24h:Number(cost?.xaf||0),signups24h:Number(signups?.n||0),config:config() as unknown as Record<string,unknown>})){
+      await raiseOperationalAlert(alert.category+':'+day,alert.category,day,now);observed++;
+    }
+  } catch { /* threshold alerts are best-effort; never block incident scanning */ }
   // B-12: warn at 70% of a hard restore ceiling, long before the backup
   // starts failing outright. Identifier is the backup id only.
   try {
