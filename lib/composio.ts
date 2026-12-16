@@ -8,6 +8,8 @@ import {modelRate} from './metering';
 import {instantExplicitlyEnabled} from './execution-policy.mjs';
 import {safeComposioUserId,parseInstantCatalog,instantPlanLimits,parseActualInstantCharge,canonicalJSON,isGenericBrowserTool} from './composio-policy.mjs';
 import {CONNECTOR_CATALOG,allowlistEnforced,classifyConnectorCall,connectorHonestState} from './connector-policy.mjs';
+import {createPendingConnection} from './guided-connection';
+import {guidedConnectionNotice} from './guided-connection.mjs';
 
 const toolkitSchema=z.string().regex(/^[a-z][a-z0-9_]{0,99}$/);
 const slugSchema=z.string().regex(/^[A-Z][A-Z0-9_]{0,199}$/).refine(s=>!s.startsWith('COMPOSIO_'));
@@ -163,7 +165,7 @@ export async function diagnoseConnectors(who:BillingIdentity,input:unknown){
 export const connectorActionTools=[
  {name:'braand_connector_status',description:'Inspect actual connection status for up to eight discovered toolkits in this user/workspace. Distinguishes active, expired and missing accounts without external tool execution. ACTIVE does not prove publish or ads permissions. Reconnect expired accounts with braand_connect_toolkit; discover read tools to verify actual Page/ad-account access.',input_schema:{type:'object',properties:{toolkits:{type:'array',items:{type:'string'},minItems:1,maxItems:8}},required:['toolkits'],additionalProperties:false}},
  {name:'braand_connector_receipt',description:'Read the authoritative status and actual result of this user’s previously proposed connector action after approval. A pending or uncertain receipt never proves success.',input_schema:{type:'object',properties:{id:{type:'string'}},required:['id'],additionalProperties:false}},
- {name:'braand_connect_toolkit',description:'Show the user an « Autoriser » card for a discovered toolkit they have not connected (or whose connection expired). reason: one plain-French sentence saying why Braand needs it for the current task. The user clicks, consents on the provider page, then « C’est fait, continuer » resumes the conversation. Never create auth configs or handle tokens.',input_schema:{type:'object',properties:{toolkit:{type:'string'},reason:{type:'string',maxLength:240}},required:['toolkit'],additionalProperties:false}},
+ {name:'braand_connect_toolkit',description:'Show the user an « Autoriser » card for a discovered toolkit they have not connected (or whose connection expired), and register the pending task. reason: one plain-French sentence saying why Braand needs it for the current task. resumePrompt: the exact pending task to resume once connected. Braand detects the connection AUTOMATICALLY as soon as it is active and resumes the pending task by itself: never ask the user « c’est fait ? », there is no confirmation button. Never create auth configs or handle tokens.',input_schema:{type:'object',properties:{toolkit:{type:'string'},reason:{type:'string',maxLength:240},resumePrompt:{type:'string',maxLength:1000}},required:['toolkit'],additionalProperties:false}},
  {name:'braand_connector_action',description:'Use a discovered app tool with this user’s connected account. Only verified read-only tools run immediately. Every write/unknown operation and every paid Instant call creates an exact-arguments approval card, and does NOT execute. Read its schema first. Instant is only available for administrator-verified priced tools. Never pass credentials or account overrides.',input_schema:{type:'object',properties:{toolkit:{type:'string'},toolSlug:{type:'string'},arguments:{type:'object'},mode:{type:'string',enum:['connected','instant']},description:{type:'string',maxLength:240,description:'One short sentence for the user, in their language, saying what this action does and why (shown on the approval card).'}},required:['toolkit','toolSlug','arguments'],additionalProperties:false}}
 ];
 export async function connectorAgentTools(who:BillingIdentity,conversationId:string){
@@ -252,7 +254,22 @@ export async function executeConnectorAgentTool(who:BillingIdentity,conversation
   if(!row||await (await import('./decisions')).decisionOrigin(who.tenant,id)!==conversationId)throw new AppError('Action introuvable dans cette discussion.',404);
   return {id,status:row.status,result:row.result?JSON.parse(row.result):null,logId:row.log_id};
  }
- if(name==='braand_connect_toolkit'){const p=z.object({toolkit:toolkitSchema,reason:z.string().trim().max(240).optional()}).strict().parse(input);const {redirectUrl}=await authorizeConnector(who,p.toolkit);return {kind:'connect_request',toolkit:p.toolkit,reason:p.reason||'',redirectUrl,notice:'Une carte « Autoriser » est affichée à l’utilisateur. Attends qu’il revienne ; ne prétends pas que le service est connecté.'};}
+ if(name==='braand_connect_toolkit'){
+  const p=z.object({toolkit:toolkitSchema,reason:z.string().trim().max(240).optional(),resumePrompt:z.string().trim().max(1000).optional()}).strict().parse(input);
+  const {redirectUrl}=await authorizeConnector(who,p.toolkit);
+  // Guided connection: register the pending task so Braand itself detects the
+  // connection (bounded polling on pendingId) and resumes automatically —
+  // the user is never asked « c'est fait ? » and there is no confirm button.
+  // If registering fails, the authorize card still shows; pendingId is null
+  // and the notice stays honest instead of promising an automatic resume.
+  let pendingId:string|null=null,pollIntervalSeconds:number|null=null;
+  try{
+   const pending=await createPendingConnection(who,conversationId,{provider:'composio',toolkit:p.toolkit,reason:p.reason||'',resumePrompt:p.resumePrompt},{verificationUrl:redirectUrl});
+   pendingId=pending.pendingId;pollIntervalSeconds=pending.pollIntervalSeconds;
+  }catch{pendingId=null;}
+  return {kind:'connect_request',toolkit:p.toolkit,provider:'composio',reason:p.reason||'',redirectUrl,pendingId,status:'waiting',pollIntervalSeconds,
+   notice:pendingId?guidedConnectionNotice({provider:'composio',toolkit:p.toolkit}):'Une carte « Autoriser » est affichée à l’utilisateur. Ne prétends pas que le service est connecté avant de revérifier son statut.'};
+ }
  const {sdk,session}=await connectorSession(who,conversationId);
  if(SAFE_META.has(name)){
   try{
