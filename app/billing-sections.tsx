@@ -19,7 +19,7 @@ const formatNumber=(n:number)=>new Intl.NumberFormat('fr-FR',{maximumFractionDig
 const money=(n:number,currency='XAF')=>formatNumber(n)+' '+(currency==='XAF'?'FCFA':currency);
 const fullDate=(n:number)=>new Date(n).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
 const compactDate=(n:number)=>new Date(n).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
-const movementNames:Record<string,string>={grant:'Crédits attribués',reserve:'Crédits réservés',consume:'Crédits consommés',release:'Crédits libérés',expire:'Crédits expirés',refund:'Remboursement'};
+const movementNames:Record<string,string>={grant:'Crédits attribués',reserve:'Crédits réservés',consume:'Crédits consommés',release:'Crédits libérés',expire:'Crédits expirés',refund:'Remboursement',tool_refund:'Remboursement (outil non confirmé)'};
 const sourceNames:Record<string,string>={subscription:'Crédits du forfait',free:'Crédits découverte',topup:'Recharge',opening:'Solde initial',upgrade:'Complément de forfait'};
 const roleNames:Record<string,string>={owner:'Propriétaire',admin:'Administrateur',editor:'Éditeur',approver:'Approbateur',reader:'Lecteur'};
 const statusNames:Record<string,string>={initializing:'Initialisation',pending:'En attente',verified:'Confirmation en cours',fulfilled:'Payé',needs_reconciliation:'À vérifier',refund_requested:'Remboursement demandé',refunded:'Remboursé',failed:'Échoué',expired:'Expiré',cancelled:'Annulé',partially_refunded:'Partiellement remboursé'};

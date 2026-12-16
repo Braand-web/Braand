@@ -66,7 +66,9 @@ export function AiStatus({ state = 'thinking', states, label, detail, icon, favi
   return <div ref={root} data-slot="ai-status" data-state={state} data-active={active || undefined} data-paused={paused || undefined} className={cn('ai-status', className)} {...props}>
     <span className="ai-status-icon" key={state} aria-hidden="true">{icon ?? config.icon ?? <AiStatusIcon state={state}/>}</span>
     <span className="ai-status-content">
-      <span className={cn('ai-status-label', (shimmer ?? active) && 'ai-status-shimmer')} key={text} role="status" aria-live="polite" aria-atomic="true">{text}{detail && <span className="ai-status-sr"> · {detail}</span>}</span>
+      {/* No key={text}: remounting the live region on every change would
+          swallow the announcement. The same node updates in place. */}
+      <span className={cn('ai-status-label', (shimmer ?? active) && 'ai-status-shimmer')} role="status" aria-live="polite" aria-atomic="true">{text}{detail && <span className="ai-status-sr"> · {detail}</span>}</span>
       {detail && <span className="ai-status-detail" title={detail} aria-hidden="true">{typeof favicon === 'string' ? <Image src={favicon} alt="" width={14} height={14} unoptimized/> : favicon}{detail}</span>}
       {active && time && <span className="ai-status-timer" aria-hidden="true">{time}</span>}
     </span>

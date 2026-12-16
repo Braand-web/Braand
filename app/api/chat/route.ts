@@ -18,6 +18,7 @@ import {withoutSupplierNames} from '@/lib/supplier-names.mjs';
 import {containsExplicitLoginSecret} from '@/lib/chat-secret-guard.mjs';
 import {privateJSON} from '@/lib/private-json';
 import {enforceRateLimit} from '@/lib/rate-limit';
+import {RUN_DEADLINE_MS,RUN_DEADLINE_MESSAGE,CONVERSATION_HEARTBEAT_MS} from '@/lib/session-resilience.mjs';
 export async function POST(request:Request){
  let tenant="",conversationId="",locked=false,budget:RunBudget|undefined;
  try{
@@ -37,7 +38,7 @@ export async function POST(request:Request){
    receiptResult=row.result;
   }
   const conversation=body.conversationId?await getResource(tenant,body.conversationId):await createResource(tenant,"conversation",body.text.slice(0,70),{projectId:body.projectId??null},"saved");if(conversation.kind!=="conversation"||conversation.status==="deleted")throw new AppError("Discussion invalide.");const sidebar=conversation.data.sidebar;if(sidebar&&typeof sidebar==="object"&&!Array.isArray(sidebar)&&(sidebar as Record<string,unknown>).archived===true)throw new AppError("Restaurez cette discussion avant de la continuer.",409);conversationId=conversation.id;if(body.projectId!==undefined&&resourceProject(conversation.data)!==body.projectId)throw new AppError("Cette discussion appartient à un autre projet. Ouvrez une nouvelle discussion.",409,"project_scope_mismatch");
-  const lock=await db().prepare("UPDATE resources SET status='streaming',updated_at=? WHERE id=? AND workspace_id=? AND (status!='streaming' OR updated_at<?)").bind(Date.now(),conversationId,tenant,Date.now()-300000).run();if(!lock.meta.changes)throw new AppError("Une réponse est déjà en cours dans cette discussion.",409);
+  const lock=await db().prepare("UPDATE resources SET status='streaming',updated_at=? WHERE id=? AND workspace_id=? AND (status!='streaming' OR updated_at<?)").bind(Date.now(),conversationId,tenant,Date.now()-300000).run();if(!lock.meta.changes){const current=await db().prepare("SELECT updated_at FROM resources WHERE id=? AND workspace_id=?").bind(conversationId,tenant).first<{updated_at:number}>();const retryAfter=Math.max(5,Math.ceil(((current?.updated_at||Date.now())+300000-Date.now())/1000));throw new AppError("Une réponse est déjà en cours dans cette discussion. Réessayez dans environ "+retryAfter+" secondes, ou rouvrez la discussion pour suivre son avancement.",409,'conversation_busy',Math.min(retryAfter,300));}
   locked=true;
   const userMessageId=body.receiptId?'connector-receipt:'+body.receiptId:uid();
   if(body.receiptId&&await db().prepare('SELECT id FROM messages WHERE id=? AND conversation_id=? AND workspace_id=?').bind(userMessageId,conversationId,tenant).first()){
@@ -56,12 +57,20 @@ export async function POST(request:Request){
     const send=(chunk:string)=>{if(!clientClosed)try{controller.enqueue(encoder.encode(chunk));}catch{clientClosed=true;}};
     // Keeps proxies and mobile networks from closing a quiet stream (long tool steps).
     const keepAlive=setInterval(()=>send(": ping\n\n"),15000);
-    const touch=()=>{if(Date.now()-lastHeartbeat<=30000)return;lastHeartbeat=Date.now();void db().batch([db().prepare("UPDATE runs SET updated_at=? WHERE id=? AND status='streaming'").bind(lastHeartbeat,runId),db().prepare("UPDATE resources SET updated_at=? WHERE id=? AND workspace_id=? AND status='streaming'").bind(lastHeartbeat,conversationId,tenant)]).catch(()=>undefined);};
-    const writer=batchedEventWriter(async events=>{touch();const now=Date.now();const results=await db().batch(events.map(event=>db().prepare("INSERT INTO events (run_id,type,data,created_at) VALUES (?,?,?,?)").bind(runId,event.type,JSON.stringify(event.data),now)));return results.map(result=>Number(result.meta.last_row_id));},(seq,type,data)=>send("id: "+seq+"\nevent: "+type+"\ndata: "+JSON.stringify(data)+"\n\n"));
+    // The conversation lock heartbeat runs on its own 30 s interval, not
+    // only when an event happens to be emitted: a long silent tool step
+    // must never look like a dead run that another message can steal.
+    const touch=()=>{lastHeartbeat=Date.now();void db().batch([db().prepare("UPDATE runs SET updated_at=? WHERE id=? AND status='streaming'").bind(lastHeartbeat,runId),db().prepare("UPDATE resources SET updated_at=? WHERE id=? AND workspace_id=? AND status='streaming'").bind(lastHeartbeat,conversationId,tenant)]).catch(()=>undefined);};
+    const heartbeat=setInterval(touch,CONVERSATION_HEARTBEAT_MS);
+    // Hard 10-minute run deadline: abort the agent and report in French
+    // instead of streaming (and billing) without bound.
+    let deadlineHit=false;
+    const deadline=setTimeout(()=>{deadlineHit=true;abort.abort();},RUN_DEADLINE_MS);
+    const writer=batchedEventWriter(async events=>{const now=Date.now();const results=await db().batch(events.map(event=>db().prepare("INSERT INTO events (run_id,type,data,created_at) VALUES (?,?,?,?)").bind(runId,event.type,JSON.stringify(event.data),now)));return results.map(result=>Number(result.meta.last_row_id));},(seq,type,data)=>send("id: "+seq+"\nevent: "+type+"\ndata: "+JSON.stringify(data)+"\n\n"));
     const buffered=bufferedAgentEvents(writer);const emit=buffered.emit;
     try{await emit("run",{runId,conversationId});await runAgent(tenant,conversationId,runId,emit,abort.signal,budget!,body.workMode);const completed=await db().prepare("UPDATE runs SET status='completed',updated_at=? WHERE id=? AND workspace_id=? AND status='streaming'").bind(Date.now(),runId,tenant).run();if(!completed.meta.changes)throw new AppError('Réponse arrêtée.',499,'cancelled');await emit("done",{runId});}
-    catch(error){await buffered.flush().catch(()=>undefined);await persistPartialText(tenant,conversationId,runId);const message=withoutSupplierNames(error instanceof AppError?error.message:"Le flux a été interrompu. Les étapes terminées restent enregistrées.");await db().prepare("UPDATE runs SET status=CASE WHEN status='cancelled' THEN status WHEN ? IN ('budget_exhausted','step_limit') THEN 'partial' ELSE 'failed' END,error=?,updated_at=? WHERE id=?").bind(error instanceof AppError?error.code:"technical_failure",message,Date.now(),runId).run();await emit("error",{message,code:error instanceof AppError?error.code:"technical_failure",runId});console.error(JSON.stringify({event:"agent_run_failed",runId,code:error instanceof AppError?error.code:"technical_failure"}));}
-    finally{clearInterval(keepAlive);try{await buffered.flush().catch(()=>undefined);await finishRunBudget(budget!);}finally{await db().prepare("UPDATE resources SET status='saved',updated_at=? WHERE id=? AND workspace_id=?").bind(Date.now(),conversationId,tenant).run();if(!clientClosed)controller.close();}}
+    catch(error){await buffered.flush().catch(()=>undefined);await persistPartialText(tenant,conversationId,runId);const message=deadlineHit?RUN_DEADLINE_MESSAGE:withoutSupplierNames(error instanceof AppError?error.message:"Le flux a été interrompu. Les étapes terminées restent enregistrées.");await db().prepare("UPDATE runs SET status=CASE WHEN status='cancelled' THEN status WHEN ? IN ('budget_exhausted','step_limit','run_deadline') THEN 'partial' ELSE 'failed' END,error=?,updated_at=? WHERE id=?").bind(deadlineHit?'run_deadline':error instanceof AppError?error.code:"technical_failure",message,Date.now(),runId).run();await emit("error",{message,code:deadlineHit?'run_deadline':error instanceof AppError?error.code:"technical_failure",runId});console.error(JSON.stringify({event:"agent_run_failed",runId,code:error instanceof AppError?error.code:"technical_failure"}));}
+    finally{clearInterval(keepAlive);clearInterval(heartbeat);clearTimeout(deadline);try{await buffered.flush().catch(()=>undefined);await finishRunBudget(budget!);}finally{await db().prepare("UPDATE resources SET status='saved',updated_at=? WHERE id=? AND workspace_id=?").bind(Date.now(),conversationId,tenant).run();if(!clientClosed)controller.close();}}
    },cancel(){clientClosed=true;abort.abort();}
   });
   return new Response(stream,{headers:{"Content-Type":"text/event-stream","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"}});

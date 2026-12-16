@@ -3,6 +3,7 @@ import {AppError,validateMediaInput} from "./core.mjs";
 import {config,db,unseal} from "./server";
 import {MEDIA_TASKS,chooseMediaRoute} from './media-routing.mjs';
 import {approvedCatalogItems} from './fal-models';
+import {FAL_STALE_MS,falStaleDecision} from './session-resilience.mjs';
 const catalogItem=z.object({id:z.string().regex(/^[a-zA-Z0-9/._-]+$/),name:z.string(),kind:z.enum(["image","video","audio"]),credits:z.number().int().positive(),costCeilingXaf:z.number().positive().optional(),verifiedAt:z.string().datetime().optional(),inputSchema:z.record(z.unknown()),description:z.string(),tasks:z.array(z.string().refine(value=>Object.hasOwn(MEDIA_TASKS,value))).max(7).optional(),priority:z.number().int().min(0).max(1000).optional()});
 export function falCatalog(){let base:z.infer<typeof catalogItem>[];try{base=z.array(catalogItem).max(50).parse(JSON.parse(config().FAL_CATALOG_JSON||"[]"));}catch{throw new AppError("Catalogue média invalide. Contactez l’administrateur.",503);}
  // Administrator-approved models complete the configured catalog; configured entries win.
@@ -35,9 +36,10 @@ export async function submitFal(model:string,input:Record<string,unknown>){
 // terminally (refund the reservation) instead of polling forever.
 export const FAL_TERMINAL_FAILURES=new Set(["FAILED","CANCELLED","CANCELED","ERROR"]);
 export const isFalTerminalFailure=(status:string)=>FAL_TERMINAL_FAILURES.has(status);
-// A submitted generation still unresolved after this age is treated as lost:
-// the reservation is refunded rather than blocking the wallet indefinitely.
-export const FAL_MAX_POLL_AGE_MS=24*3600000;
+// A submitted generation with no progress after this age (2 h) is treated
+// as lost: the reservation is refunded rather than blocking the wallet for
+// 24 h. A request unknown to fal (404/410) is terminal immediately below.
+export const FAL_MAX_POLL_AGE_MS=FAL_STALE_MS;
 export async function falResult(model:string,id:string){
  const key=config().FAL_KEY;if(!key)throw new AppError("Génération média non configurée.",503);
  const root=model.split("/").slice(0,2).join("/");
@@ -45,7 +47,7 @@ export async function falResult(model:string,id:string){
  const headers={Authorization:"Key "+key};
  const response=await fetch(endpoint+"/status",{headers,signal:AbortSignal.timeout(15000)});
  // 404/410: fal no longer knows this request; it will never complete.
- if(response.status===404||response.status===410)throw new AppError("La génération est introuvable chez le fournisseur.",502,"fal_request_unknown");
+ if(falStaleDecision({httpStatus:response.status})==='refund_now')throw new AppError("La génération est introuvable chez le fournisseur.",502,"fal_request_unknown");
  if(!response.ok)throw new AppError("Le fournisseur média ne répond pas.",502,"fal_unavailable");
  const state=z.object({status:z.string()}).parse(await response.json());if(state.status!=="COMPLETED")return {status:state.status};
  const result=await fetch(endpoint,{headers,signal:AbortSignal.timeout(20000)});
