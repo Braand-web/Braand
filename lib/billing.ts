@@ -4,7 +4,7 @@ import {AppError} from './core.mjs';
 import {PLANS,LEGACY_PLANS,PACKS,CATALOG_VERSION,product,topupPrice,periods,marginCheck,decimalXaf,upgradeQuote,upgradePlan,DAY,roleAllows,taxRule,quoteTax,validateQuoteTax} from './billing-core.mjs';
 import {checkoutResponseSchema,sessionResponseSchema,sessionListSchema,transactionResponseSchema,type BillingProduct,type CreditAllocationRow,type CreditHoldRow,type CreditLotSummary,type Economics,type InvoiceDocument,type InvoiceSeller,type OrderRow,type PaymentSession,type QuoteInput,type QuoteRow,type SubscriptionRow,type TaxRule} from './billing-types';
 import type {ModelRate} from './model-protocol';
-import {WELCOME_CREDITS,WELCOME_DAYS,WELCOME_UNITS,WELCOME_TTL} from './welcome-credits.mjs';
+import {WELCOME_CREDITS,WELCOME_DAYS,WELCOME_UNITS,WELCOME_TTL,welcomeDailyCapUnits} from './welcome-credits.mjs';
 
 export type BillingIdentity={tenant:string;organization:string;user:{userId:string;email:string;displayName:string};role:string};
 const s=(q:string,...values:(string|number|null)[])=>db().prepare(q).bind(...values);
@@ -64,7 +64,7 @@ export function releaseReadiness(){
  const operational={payment:diagnostics.payment,environment:!!c.SASPAY_SECRET_KEY?.startsWith(c.SASPAY_ENV==='live'?'sk_live_':'sk_test_'),scheduler:!!c.SCHEDULER_SECRET&&c.SCHEDULER_SECRET.length>=32,enabled:diagnostics.enabled};
  return {enabled:mode==='hosted'?Object.values(operational).every(Boolean):checks.every(([,ok])=>ok),checks:diagnostics,operational,mode,environment:c.SASPAY_ENV==='live'?'live':'sandbox'};
 }
-export function catalog(){return {version:CATALOG_VERSION,currency:'XAF',plans:PLANS,packs:PACKS.map(quantity=>({quantity,amount:topupPrice(quantity)})),custom:null,cycles:['period','annual'],annualAvailable:true,checkoutMode:hostedCheckout()?'hosted':'invoiced',tax:hostedCheckout()?{configured:false}:taxStatus(),readiness:releaseReadiness(),free:{credits:WELCOME_CREDITS,days:WELCOME_DAYS,enabled:Number(config().FREE_DAILY_CREDITS||0)>=WELCOME_CREDITS},renewal:'manual'};}
+export function catalog(){return {version:CATALOG_VERSION,currency:'XAF',plans:PLANS,packs:PACKS.map(quantity=>({quantity,amount:topupPrice(quantity)})),custom:null,cycles:['period','annual'],annualAvailable:true,checkoutMode:hostedCheckout()?'hosted':'invoiced',tax:hostedCheckout()?{configured:false}:taxStatus(),readiness:releaseReadiness(),free:{credits:WELCOME_CREDITS,days:WELCOME_DAYS,enabled:welcomeDailyCapUnits(config().FREE_DAILY_CREDITS)>=WELCOME_UNITS},renewal:'manual'};}
 export function requireBilling(who:BillingIdentity){if(!roleAllows(who.role,'billing'))throw new AppError('Seul le propriétaire peut gérer les paiements.',403);}
 export async function activeRights(org:string){const sub=await currentSubscription(org);return {subscription:sub,plan:sub?.plan||'free',limits:sub?PLANS[sub.plan as keyof typeof PLANS]:{members:1,spaces:1,projects:2,storage:256*1024**2,transfer:1024**3,concurrency:1}};}
 

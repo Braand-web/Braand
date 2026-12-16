@@ -1,5 +1,5 @@
 // Independent authentication. No trusted identity headers from clients.
-import {WELCOME_UNITS, WELCOME_TTL} from './welcome-credits.mjs';
+import {WELCOME_UNITS, WELCOME_TTL, welcomeDailyCapUnits} from './welcome-credits.mjs';
 import {createRemoteJWKSet,jwtVerify} from 'jose';
 import {APP_TRAFFIC_KEY,hasInternalTrafficCookie,internalTrafficCookie} from './traffic-core.mjs';
 import {platformAdminIdsFrom} from './platform-owner-ids.mjs';
@@ -85,12 +85,12 @@ async function ensureUser(env:AuthEnv,email:string,now:number,internal=false){
   env.DB!.prepare("INSERT OR IGNORE INTO organization_members(organization_id,user_id,role) SELECT id,id,'owner' FROM auth_users WHERE id=?").bind(userId),
   env.DB!.prepare("INSERT OR IGNORE INTO workspaces(id,name,created_at,organization_id) SELECT id,'Mon entreprise',created_at,id FROM auth_users WHERE id=?").bind(userId),
   env.DB!.prepare("INSERT OR IGNORE INTO members(id,workspace_id,user_id,role) SELECT id,id,id,'owner' FROM auth_users WHERE id=?").bind(userId),
-  // B-04: the welcome grant at signup obeys the same global daily budget as
-  // the manual claim (lib/billing claimFree). Without FREE_DAILY_CREDITS
-  // configured, no welcome credits are granted automatically; the account
-  // itself is still created. This bounds multi-account abuse to a known
-  // daily cost instead of 15 credits per throwaway Google account.
-  env.DB!.prepare('INSERT OR IGNORE INTO billing_claims(user_id,organization_id,day,units,created_at) SELECT id,id,?,?,created_at FROM auth_users WHERE id=? AND (SELECT COALESCE(SUM(units),0) FROM billing_claims WHERE day=?)+?<=?').bind(new Date(now).toISOString().slice(0,10),WELCOME_UNITS,userId,new Date(now).toISOString().slice(0,10),WELCOME_UNITS,Math.floor(Number(env.FREE_DAILY_CREDITS||0)*100)),
+  // B-04: the welcome grant at signup obeys a global daily budget
+  // (FREE_DAILY_CREDITS, floored at 100 signups/day so the promised
+  // 15 credits keep working when the budget var is unset, as in prod).
+  // This bounds multi-account abuse to a known daily cost instead of
+  // 15 credits per throwaway Google account, without limit.
+  env.DB!.prepare('INSERT OR IGNORE INTO billing_claims(user_id,organization_id,day,units,created_at) SELECT id,id,?,?,created_at FROM auth_users WHERE id=? AND (SELECT COALESCE(SUM(units),0) FROM billing_claims WHERE day=?)+?<=?').bind(new Date(now).toISOString().slice(0,10),WELCOME_UNITS,userId,new Date(now).toISOString().slice(0,10),WELCOME_UNITS,welcomeDailyCapUnits(env.FREE_DAILY_CREDITS)),
   env.DB!.prepare("INSERT OR IGNORE INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) SELECT 'free:'||user_id,organization_id,'free',user_id,units,units,created_at,created_at+?,created_at FROM billing_claims WHERE user_id=?").bind(WELCOME_TTL,userId),
   // Same transaction and newly inserted UUID: retries/returning users add zero;
   // deleting a test account cannot rewrite anonymous historical signup totals.
