@@ -15,7 +15,9 @@ const PAGE_ROWS = 1000;
 const BATCH_STATEMENTS = 40;
 const MAX_OBJECTS = 100000;
 // Schema size is not the restore risk (rows and bytes are bounded above); leave room for new features.
-const MAX_TABLES = 160;
+// 127 tables already exist, so 160 sat at 79% and fired a permanent capacity
+// warning; 320 keeps the guard meaningful without crying wolf.
+const MAX_TABLES = 320;
 const PART_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 512 * 1024;
 const MAX_MEDIA_BYTES = 64 * 1024 ** 3;
@@ -323,7 +325,23 @@ export async function startBackup(now = Date.now()) {
   // One completed backup per day: open the next one 20 hours after the last success.
   const recent = await db().prepare("SELECT id FROM operations_backups WHERE status='completed' AND created_at>? ORDER BY created_at DESC LIMIT 1").bind(now - 20 * 3600 * 1000).first<{id:string}>();
   if (recent && !active) return {id: recent.id, status: 'done_recently'};
-  if (active) await db().prepare("UPDATE operations_backup_progress SET phase='failed',error_code='backup_stalled',lease_token=NULL,lease_until=0,updated_at=? WHERE id=?").bind(now,active.id).run();
+  if (active) {
+    await db().prepare("UPDATE operations_backup_progress SET phase='failed',error_code='backup_stalled',lease_token=NULL,lease_until=0,updated_at=? WHERE id=?").bind(now,active.id).run();
+    await (await import('./operations')).raiseOperationalAlert('backup:failed','backup_failed','backup_stalled',now).catch(() => undefined);
+  }
+  // Backoff after failure: without it a fatal error (bad key, oversized
+  // snapshot) restarted a fresh backup every 5-minute tick — 208 failed
+  // backups, each with its own alert. Consecutive failures since the last
+  // success double the delay from 15 minutes, capped at 4 hours.
+  const failures = await db().prepare(
+    "SELECT COUNT(*) n,MAX(updated_at) last FROM operations_backup_progress WHERE phase='failed' " +
+    "AND updated_at>COALESCE((SELECT MAX(created_at) FROM operations_backups WHERE status='completed'),0)"
+  ).first<{n:number;last:number|null}>();
+  const consecutive = Number(failures?.n || 0), lastFailure = Number(failures?.last || 0);
+  if (consecutive && lastFailure) {
+    const retryAfter = lastFailure + Math.min(4 * 3600 * 1000, 15 * 60 * 1000 * 2 ** Math.min(consecutive - 1, 4));
+    if (now < retryAfter) return {status: 'backoff' as const, retryAfter, consecutiveFailures: consecutive};
+  }
   const id = uid();
   await db().prepare("INSERT INTO operations_backup_progress(id,phase,state,created_at,updated_at) VALUES (?,'database','{}',?,?)").bind(id,now,now).run();
   return {id, status: 'started'};
@@ -345,7 +363,7 @@ export async function advanceBackup(now = Date.now(), options: {budgetMs?: numbe
   if (!claim.meta.changes) return {id: target.id, status: 'busy' as const};
   if (target.attempts >= MAX_ATTEMPTS) {
     await db().prepare("UPDATE operations_backup_progress SET phase='failed',error_code=COALESCE(error_code,'backup_step_interrupted'),lease_token=NULL,lease_until=0,updated_at=? WHERE id=?").bind(Date.now(),target.id).run();
-    await (await import('./operations')).raiseOperationalAlert('backup:' + target.id,'backup_failed',target.id,now).catch(() => undefined);
+    await (await import('./operations')).raiseOperationalAlert('backup:failed','backup_failed','backup_step_interrupted',now).catch(() => undefined);
     return {id: target.id, status: 'failed' as const, errorCode: 'backup_step_interrupted'};
   }
   const id = target.id, budget: Budget = {deadline: start + budgetMs, operations: options.operations ?? 400};
@@ -368,6 +386,9 @@ export async function advanceBackup(now = Date.now(), options: {budgetMs?: numbe
     const result = await commitBackup(key, id, state, target.created_at);
     phase = 'completed';
     await db().prepare("UPDATE operations_backup_progress SET phase='completed',state='{}',error_code=NULL,lease_token=NULL,lease_until=0,updated_at=? WHERE id=?").bind(Date.now(),id).run();
+    // A completed backup clears the failure alert (and the legacy per-uuid
+    // rows the sweep can now prove superseded).
+    await (await import('./operations')).resolveOperationalAlert('backup:failed',now,'backup_completed').catch(() => undefined);
     return {...result, status: 'completed' as const};
   } catch (error) {
     const code = error instanceof AppError && error.code ? error.code : 'backup_step_failed';
@@ -376,7 +397,7 @@ export async function advanceBackup(now = Date.now(), options: {budgetMs?: numbe
     if (state.partial) state.partial = undefined;
     await db().prepare('UPDATE operations_backup_progress SET phase=?,state=?,attempts=?,error_code=?,lease_token=NULL,lease_until=0,updated_at=? WHERE id=?').bind(lasting ? 'failed' : phase,JSON.stringify(state),attempts,code,Date.now(),id).run();
     if (options.strict) throw error;
-    if (lasting) {await (await import('./operations')).raiseOperationalAlert('backup:' + id,'backup_failed',id,now).catch(() => undefined);return {id, status: 'failed' as const, errorCode: code};}
+    if (lasting) {await (await import('./operations')).raiseOperationalAlert('backup:failed','backup_failed',code,now).catch(() => undefined);return {id, status: 'failed' as const, errorCode: code};}
     return {id, status: 'retrying' as const, errorCode: code};
   }
 }

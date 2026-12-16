@@ -4,7 +4,7 @@ import {ensureFalRates} from '../lib/fal-rate-refresh';
 import {ensureApprovedFalModels} from '../lib/fal-models';
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
-import { raiseOperationalAlert } from "../lib/operations";
+import { raiseOperationalAlert, resolveOperationalAlert } from "../lib/operations";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import {authenticateRequest, cleanupAuth, handleAuth, identityFreeHeaders} from "../lib/auth-runtime";
 import {secureResponse} from '../lib/response-security.mjs';
@@ -35,17 +35,24 @@ async function runScheduledTasks(
     return;
   }
   if(cron==='* * * * *'){
-    if(!['WORK_ENABLED','SOCIAL_ENABLED','MEDIA_PERSIST_ENABLED','MEDIA_RENDER_ENABLED'].some(key=>(env as unknown as Record<string,string>)[key]==='true'))return;
+    if(!['WORK_ENABLED','SOCIAL_ENABLED','MEDIA_PERSIST_ENABLED','MEDIA_RENDER_ENABLED'].some(key=>(env as unknown as Record<string,string>)[key]==='true')){
+      await resolveOperationalAlert('cron:platform',scheduledTime,'scheduled_task_disabled').catch(()=>undefined);return;
+    }
     const response=await runWithConnectorBinding(undefined,()=>handler.fetch(new Request('https://aira.internal/api/internal/platform-tick',{method:'POST',headers:{authorization:'Bearer '+secret}}),env,ctx));
-    if(!response.ok)await raiseOperationalAlert('platform:'+Math.floor(scheduledTime/60000),'scheduled_task_failed','platform');
+    // Stable alert id per task: a slot/minute id minted a new open row on
+    // every tick (3 000 scheduled_task_failed) that nothing ever resolved.
+    if(!response.ok)await raiseOperationalAlert('cron:platform','scheduled_task_failed','platform');
+    else await resolveOperationalAlert('cron:platform',scheduledTime,'scheduled_task_succeeded').catch(()=>undefined);
     return;
   }
-  const slot = Math.floor(scheduledTime / 300_000);
   try {await cleanupAuth(env);} catch {console.error("Braand auth housekeeping failed.");}
   for (const task of scheduledTasks) {
     // A deliberately closed feature is not a failed job. Keep billing/file
     // housekeeping and monitoring running even while autonomy is disabled.
-    if (task.name === "missions" && env.AUTONOMY_ENABLED !== "true") continue;
+    if (task.name === "missions" && env.AUTONOMY_ENABLED !== "true") {
+      await resolveOperationalAlert('cron:missions',scheduledTime,'scheduled_task_disabled').catch(()=>undefined);
+      continue;
+    }
     try {
       const request = new Request(`https://braand.internal${task.path}`, {
         method: "POST",
@@ -54,11 +61,14 @@ async function runScheduledTasks(
       const response = await runWithConnectorBinding(undefined, () =>
         handler.fetch(request, env, ctx),
       );
-      if (response.ok) continue;
+      if (response.ok) {
+        await resolveOperationalAlert(`cron:${task.name}`,scheduledTime,'scheduled_task_succeeded').catch(()=>undefined);
+        continue;
+      }
       // Keep the cause with the alert (status and error code only, never a message or secret).
       const code = await response.clone().json().then((body: {code?: unknown}) => typeof body?.code === "string" ? body.code : "").catch(() => "");
       await raiseOperationalAlert(
-        `cron:${slot}:${task.name}`,
+        `cron:${task.name}`,
         "scheduled_task_failed",
         alertCause(task.name, String(response.status), code),
       );
@@ -66,7 +76,7 @@ async function runScheduledTasks(
     } catch (error) {
       try {
         await raiseOperationalAlert(
-          `cron:${slot}:${task.name}`,
+          `cron:${task.name}`,
           "scheduled_task_failed",
           alertCause(task.name, "exception", error instanceof Error ? error.name : ""),
         );

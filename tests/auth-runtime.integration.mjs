@@ -13,7 +13,7 @@ const auth=await import(pathToFileURL(outfile));
 const workerFile=path.join(project,'.local-build/auth-worker-test.mjs');
 await build({entryPoints:['build/worker.ts'],outfile:workerFile,bundle:true,platform:'node',format:'esm',define:{'import.meta.env.DEV':'false'},plugins:[{name:'isolated-worker-dependencies',setup(builder){
  builder.onResolve({filter:/^(vinext\/server\/fetch-handler|\.\.\/lib\/(operations|browser-session-do))$/},args=>({path:args.path,namespace:'worker-fixture'}));
- builder.onLoad({filter:/.*/,namespace:'worker-fixture'},args=>({loader:'js',contents:args.path==='vinext/server/fetch-handler'?'export default {fetch:async request=>Response.json({id:request.headers.get("x-braand-identity-id"),email:request.headers.get("x-braand-identity-email"),legacy:request.headers.get("oai-authenticated-user-id")})}':args.path.endsWith('operations')?'export async function raiseOperationalAlert(){}':'export class BrowserSession{}'}));
+ builder.onLoad({filter:/.*/,namespace:'worker-fixture'},args=>({loader:'js',contents:args.path==='vinext/server/fetch-handler'?'export default {fetch:async request=>Response.json({id:request.headers.get("x-braand-identity-id"),email:request.headers.get("x-braand-identity-email"),legacy:request.headers.get("oai-authenticated-user-id")})}':args.path.endsWith('operations')?'export async function raiseOperationalAlert(){}export async function resolveOperationalAlert(){}':'export class BrowserSession{}'}));
 }}]});
 const worker=(await import(pathToFileURL(workerFile))).default;
 const sql=new DatabaseSync(':memory:');
