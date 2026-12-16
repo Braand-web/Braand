@@ -118,6 +118,7 @@ try{
       // Keyboard traversal never activates the send button or opens a file picker.
       await composer.focus();await page.keyboard.press('Tab');assert.equal(await page.locator('.composer-tools .attach').first().evaluate(element=>element===document.activeElement),true);
       assert.equal(await page.locator('.composer-tools .screen-share').count(),0);
+      await page.keyboard.press('Tab');assert.equal(await page.locator('.composer-tools .icon-button[aria-label^="Dicter"]').evaluate(element=>element===document.activeElement),true);
       await page.keyboard.press('Tab');assert.equal(await page.locator('.composer-tools .mode-button').evaluate(element=>element===document.activeElement),true);
       await page.keyboard.press('Enter');await page.getByRole('group',{name:'Mode de travail',exact:true}).waitFor();
       await page.keyboard.press('Escape');await page.getByRole('group',{name:'Mode de travail',exact:true}).waitFor({state:'hidden'});
