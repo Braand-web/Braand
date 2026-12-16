@@ -112,7 +112,12 @@ export async function claimFree(who:BillingIdentity){
 export async function summary(org:string){
  await allocateDue(org);await expireLots(org);
  const now=Date.now();const [wallet,lots,subscription,orders,notifications,invoices,creditNotes]=await Promise.all([
- s('SELECT COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN balance-reserved ELSE 0 END),0) available,COALESCE(SUM(reserved),0) reserved,COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN granted ELSE 0 END),0) granted FROM credit_lots WHERE organization_id=?',now,now,now,now,org).first<{available:number;reserved:number;granted:number}>(),
+ // A18: displayed balance is truly available = lot balance minus lot
+ // reservations minus holds not yet allocated to a lot (never inflated).
+ s(`SELECT MAX(0,COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN balance-reserved ELSE 0 END),0)
+  - COALESCE((SELECT SUM(MAX(0,h.units-COALESCE((SELECT SUM(CASE WHEN a.state='reserved' THEN a.units ELSE a.charged END) FROM credit_allocations a WHERE a.hold_id=h.id),0))) FROM credit_holds h WHERE h.organization_id=? AND h.status IN ('reserved','needs_reconciliation')),0)) available,
+  COALESCE(SUM(reserved),0)+COALESCE((SELECT SUM(MAX(0,h.units-COALESCE((SELECT SUM(CASE WHEN a.state='reserved' THEN a.units ELSE a.charged END) FROM credit_allocations a WHERE a.hold_id=h.id),0))) FROM credit_holds h WHERE h.organization_id=? AND h.status IN ('reserved','needs_reconciliation')),0) reserved,
+  COALESCE(SUM(CASE WHEN frozen=0 AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) THEN granted ELSE 0 END),0) granted FROM credit_lots WHERE organization_id=?`,now,now,org,org,now,now,org).first<{available:number;reserved:number;granted:number}>(),
  s('SELECT id,source,granted,balance,reserved,starts_at,expires_at,frozen FROM credit_lots WHERE organization_id=? ORDER BY created_at DESC LIMIT 100',org).all<CreditLotSummary>(),currentSubscription(org),
  s('SELECT id,status,amount,currency,product,created_at FROM billing_orders WHERE organization_id=? ORDER BY created_at DESC LIMIT 50',org).all(),
  s('SELECT * FROM billing_notifications WHERE organization_id=? ORDER BY created_at DESC LIMIT 30',org).all(),
