@@ -45,22 +45,23 @@ await check('Historical ten-credit grants retain their original amount and deadl
  const lot=sql.prepare("SELECT * FROM credit_lots WHERE id='free:owner'").get();
  assert.equal(lot.granted,1000);assert.equal(lot.expires_at,issued+7*86400000);assert.equal((await b.summary('owner')).wallet.available,10);
 });
-await check('Available balance excludes holds and settlement is idempotent',async()=>{const h=await b.reserve(who,'reservation-test',800);assert.equal((await b.reserve(who,'reservation-test',800)).id,h.id);assert.equal((await b.summary('owner')).wallet.available,2);assert.equal((await b.summary('owner')).wallet.reserved,8);await b.settleHold(h.id,500);await b.settleHold(h.id,900);assert.equal((await b.summary('owner')).wallet.available,5);});
-await check('Concurrent admission shares a funded ceiling without a visible reservation',async()=>{
+await check('Holds no longer reserve balance; settlement debits only the real cost',async()=>{const h=await b.reserve(who,'reservation-test',800);assert.equal((await b.reserve(who,'reservation-test',800)).id,h.id);assert.equal((await b.summary('owner')).wallet.available,10);assert.equal((await b.summary('owner')).wallet.reserved,0);await b.settleHold(h.id,500);await b.settleHold(h.id,900);assert.equal((await b.summary('owner')).wallet.available,5);});
+await check('Reservations are disabled: concurrent runs never block each other or the wallet',async()=>{
  const now=Date.now(),person={...who,organization:'concurrent-org'};
  sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,created_at) VALUES (?,?,?,?,?,?,?,?)').run('concurrent-lot',person.organization,'free','concurrent',1500,1500,now,now);
  const admitted=await Promise.allSettled([b.reserve(person,'concurrent-a',1000),b.reserve(person,'concurrent-b',1000)]);
- assert.equal(admitted.filter(x=>x.status==='fulfilled').length,1);
- const first=admitted.find(x=>x.status==='fulfilled').value;
- assert.equal((await b.summary(person.organization)).wallet.available,5);
- assert.equal((await b.summary(person.organization)).wallet.reserved,10);
- const second=await b.reserve(person,'concurrent-c',1000,{upToAvailable:true});assert.equal(second.units,500);
- await assert.rejects(()=>b.reserve(person,'concurrent-d',1),e=>e.code==='insufficient_credits');
- await Promise.all([b.settleHold(first.id,800),b.settleHold(second.id,400)]);
+ assert.equal(admitted.filter(x=>x.status==='fulfilled').length,2);
+ assert.equal((await b.summary(person.organization)).wallet.available,15);
+ assert.equal((await b.summary(person.organization)).wallet.reserved,0);
+ const second=await b.reserve(person,'concurrent-c',1000);assert.equal(second.units,1000);
+ await Promise.all([b.settleHold(admitted[0].value.id,800),b.settleHold(admitted[1].value.id,400)]);
  assert.equal((await b.summary(person.organization)).wallet.available,3);
- assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id=? AND kind='consume'").get(person.organization).n,1200);
  const next=await b.reserve(person,'concurrent-next',300);await b.settleHold(next.id,0);
  assert.equal((await b.summary(person.organization)).wallet.available,3);
+ await b.settleHold(second.id,500);
+ assert.equal((await b.summary(person.organization)).wallet.available,0);
+ assert.equal(sql.prepare("SELECT SUM(units) n FROM credit_ledger WHERE organization_id=? AND kind='consume'").get(person.organization).n,1500);
+ await assert.rejects(()=>b.reserve(person,'concurrent-d',1),e=>e.code==='insufficient_credits');
 });
 await check('Historical underfunded usage remains reconcilable and does not silently lose cost',async()=>{
  const now=Date.now();sql.prepare('INSERT INTO credit_holds(id,organization_id,workspace_id,actor,reference,units,created_at) VALUES (?,?,?,?,?,?,?)').run('underfunded','underfunded-org',who.tenant,who.user.userId,'underfunded',500,now);
@@ -260,24 +261,19 @@ await check('Partial deliveries are charged, technical failure without a deliver
   await meter.finishRunBudget({who,runId:id,holdId:hold.id,limit:1000,rate});assert.equal(sql.prepare('SELECT actual FROM credit_holds WHERE id=?').get(hold.id).actual,expected);
  }
 });
-await check('A finished answer waiting for its receipt blocks only its estimated cost, not the whole balance',async()=>{
+await check('A finished answer waiting for its receipt no longer blocks the balance',async()=>{
  const now=Date.now(),org='receipt-org',person={...who,organization:org,user:{...who.user,userId:'receipt-user'}};
  sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run('lot-receipt',org,'topup','order-receipt',1000,1000,now-1000,null,now-1000);
  const rate={model:'fixture-model',verifiedAt:'2026-10-22',input:5,output:25,cacheWrite:6.25,cacheRead:.5,usdXaf:600,overheadXaf:1,provider:'openrouter',fundingFeeBps:0},usage={input_tokens:1000,output_tokens:100};
- const answer=async(id,status)=>{const hold=await b.reserve(person,'chat:'+id,1000,{upToAvailable:true});assert.equal(hold.units,1000,'an answer reserves up to the whole balance');
+ const answer=async(id,status)=>{const hold=await b.reserve(person,'chat:'+id,1000);assert.equal(hold.units,1000,'the hold keeps the run ceiling');
   sql.prepare('INSERT INTO runs(id,workspace_id,conversation_id,status,created_at,updated_at) VALUES (?,?,?,?,?,?)').run(id,who.tenant,'c-'+id,'completed',now,now);
   sql.prepare("INSERT INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,request_id,rate,usage,cost_xaf,status,created_at) VALUES (?,?,?,?,?,'openrouter','master','gen-x',?,?,NULL,?,?)").run('pu-'+id,org,who.tenant,id,hold.id,JSON.stringify(rate),JSON.stringify(usage),status,now);
   sql.prepare("UPDATE credit_holds SET status='needs_reconciliation' WHERE id=?").run(hold.id);return hold;};
- // Cost not estimable yet (call still pending): the whole ceiling stays held.
- const first=await answer('receipt-1','pending');
- assert.equal(await meter.pendingReceiptRelief(org),0);
- await assert.rejects(()=>b.reserve(person,'chat:receipt-blocked',500,{upToAvailable:true,receiptRelief:0}),/ne couvre pas/);
- // Cost estimable from its tokens: 138 units + 25 % + 5 stay held, the rest is free.
- sql.prepare("UPDATE provider_usage SET status='estimated' WHERE hold_id=?").run(first.id);
- const relief=await meter.pendingReceiptRelief(org);assert.equal(relief,1000-(Math.ceil(138*1.25)+5));
- const next=await b.reserve(person,'chat:receipt-2',500,{upToAvailable:true,receiptRelief:relief});assert.equal(next.units,500,'the next message starts at once');
- // Older than the 30-minute window: neither counted nor relieved.
- sql.prepare('UPDATE credit_holds SET created_at=? WHERE id=?').run(now-3600000,first.id);assert.equal(await meter.pendingReceiptRelief(org),0);
+ // An answer still waiting for its cost receipt no longer reserves anything:
+ // the next message starts at once.
+ await answer('receipt-1','pending');
+ assert.equal((await b.summary(org)).wallet.available,10);
+ const next=await b.reserve(person,'chat:receipt-2',500);assert.equal(next.units,500,'the next message starts at once');
 });
 await check('Project and storage quotas reject writes atomically',async()=>{
  const now=Date.now();sql.prepare('INSERT INTO organizations VALUES (?,?,?,?)').run('quota','Quota','q',now);sql.prepare('INSERT INTO workspaces(id,name,created_at,organization_id) VALUES (?,?,?,?)').run('quota-space','Space',now,'quota');

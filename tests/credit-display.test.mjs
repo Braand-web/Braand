@@ -1,16 +1,26 @@
-// A18: displayed balance excludes holds, TTC labels, 30-day wording.
+// Reservations are disabled: the wallet shows the full balance, holds never
+// set credits aside, and the account selector has no reserved line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
 
-test('wallet available subtracts unallocated holds; snapshot does not re-add reserved', () => {
+test('wallet available is the lot balance only; holds never subtract from it', () => {
   const billing=read('../lib/billing.ts');
-  assert.match(billing,/credit_holds h WHERE h\.organization_id=\? AND h\.status IN \('reserved','needs_reconciliation'\)/);
-  assert.match(billing,/MAX\(0,COALESCE\(SUM\(CASE WHEN frozen=0/);
+  assert.ok(billing.includes("THEN balance-reserved ELSE 0 END),0) available,COALESCE(SUM(reserved),0) reserved"));
+  assert.ok(!billing.includes('A18: displayed balance'));
+  assert.ok(!billing.includes('Le solde disponible ne couvre pas'));
+  assert.match(billing,/Reservations are disabled/);
   const workspace=read('../app/api/workspace/route.ts');
   assert.ok(workspace.includes('credits:billing.wallet.available,reserved:billing.wallet.reserved'));
   assert.ok(!workspace.includes('available+billing.wallet.reserved'));
+});
+
+test('the account selector shows no reserved credits', () => {
+  const studio=read('../app/studio.tsx');
+  assert.ok(!studio.includes('réservés'));
+  assert.ok(!studio.includes('has-credit-reservation'));
+  assert.ok(!studio.includes('account-reserved-credits'));
 });
 
 test('TTC and 30-day labels on every price surface', () => {

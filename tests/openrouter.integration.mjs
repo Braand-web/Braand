@@ -188,15 +188,16 @@ await check('terminal holds recover after a worker stops between saving usage an
  await meter.reconcileOpenRouterUsage(who.organization,100);assert.equal(hold(b).status,'settled');assert.ok(hold(b).actual>0);
  await meter.reconcileOpenRouterUsage(who.organization,100);assert.equal(sql.prepare("SELECT COUNT(*) n FROM credit_ledger WHERE reference=? AND kind='consume'").get(b.holdId).n,1);
 });
-await check('chat uses a fractional remaining balance without raising its accepted ceiling or changing media reservations',async()=>{
+await check('chat keeps its own ceiling and reservations never block the wallet',async()=>{
  reset();const person={...who,organization:'small-wallet'},time=Date.now();
  sql.prepare('INSERT INTO organizations(id,name,owner_id,created_at) VALUES (?,?,?,?)').run(person.organization,'Small wallet',who.user.userId,time);
  sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,created_at) VALUES (?,?,?,?,?,?,?,?)').run('small-lot',person.organization,'topup','fixture',537,537,time,time);
- await assert.rejects(()=>billing.reserve(person,'media:unaffordable',1000),e=>e.code==='insufficient_credits');
- const first=await meter.startRunBudget(person,crypto.randomUUID(),10);assert.equal(first.limit,537);
+ const media=await billing.reserve(person,'media:affordable',1000);assert.equal(media.units,1000,'reservations never shrink to the balance');
+ const first=await meter.startRunBudget(person,crypto.randomUUID(),10);assert.equal(first.limit,1000);
  await billing.settleHold(first.holdId,500);assert.equal((await billing.summary(person.organization)).wallet.available,.37);
- const second=await meter.startRunBudget(person,crypto.randomUUID(),10);assert.equal(second.limit,37);
- await billing.settleHold(second.holdId,37);await assert.rejects(()=>meter.startRunBudget(person,crypto.randomUUID(),10),e=>e.code==='insufficient_credits');
+ const second=await meter.startRunBudget(person,crypto.randomUUID(),10);assert.equal(second.limit,1000);
+ await billing.settleHold(second.holdId,37);assert.equal((await billing.summary(person.organization)).wallet.available,0);
+ await assert.rejects(()=>meter.startRunBudget(person,crypto.randomUUID(),10),e=>e.code==='insufficient_credits');
  sql.prepare('INSERT INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,created_at) VALUES (?,?,?,?,?,?,?,?)').run('small-refill',person.organization,'topup','fixture2',500,500,time,time);
  const capped=await meter.startRunBudget(person,crypto.randomUUID(),2);assert.equal(capped.limit,200);await billing.settleHold(capped.holdId,0);
 });

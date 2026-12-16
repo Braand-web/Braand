@@ -101,7 +101,7 @@ const consumedUnits=async(holdId:string,rate:ModelRate)=>{
 // session and return exactly what the container receives — no secret among it.
 export async function startCodeAgentTask(who:BillingIdentity,p:{conversationId:string;workId:string;model:string;credits:number;proxyBaseUrl:string;agentName:string;saasName:string;prompt3B:string;maxTurns?:number;approvalWaitMs?:number}){
   if(!CODE_AGENT_MODELS.includes(p.model))throw new AppError('Modèle du mode code inconnu.',400,'code_agent_model_unknown');
-  const hold=await reserve(who,'code-agent:'+p.workId,Math.round(p.credits*100),{upToAvailable:true});
+  const hold=await reserve(who,'code-agent:'+p.workId,Math.round(p.credits*100));
   const session={tenant:who.tenant,organization:who.organization,userId:who.user.userId,conversationId:p.conversationId,workId:p.workId,holdId:hold.id,model:p.model,budgetUnits:hold.units};
   const env=config() as ProxyConfig;
   const token=await signCodeAgentSession(session,env.CODE_AGENT_PROXY_SECRET||'');
