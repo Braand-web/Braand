@@ -36,7 +36,7 @@ function CreditInstrument({credits,maximum,annual}:{credits:number;maximum:numbe
  return <div className={styles.gauge}>
   <svg viewBox="0 0 400 400" aria-hidden="true" focusable="false">
    <defs>
-    <linearGradient id={id+'-arc'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7dd3fc"/><stop offset=".55" stopColor="#8f96ff"/><stop offset="1" stopColor="#c084fc"/></linearGradient>
+    <linearGradient id={id+'-arc'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#7dd3fc"/><stop offset=".55" stopColor="#1793ff"/><stop offset="1" stopColor="#1b5bff"/></linearGradient>
     <mask id={id+'-lit'}><circle className={styles.tickMask} cx="200" cy="200" r="178" style={{strokeDasharray:`${ticks*fraction} ${ticks}`}}/></mask>
    </defs>
    <g transform="rotate(-90 200 200)">

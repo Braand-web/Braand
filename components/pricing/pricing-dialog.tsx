@@ -87,7 +87,7 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
     return <article key={id} className="pricing-card" data-featured={featured||undefined} data-current={current||undefined} aria-labelledby={"pricing-"+id}>
      <div className="pricing-card-top"><h3 id={"pricing-"+id}>{plan.name}</h3>{current?<span className="pricing-tag">Votre forfait</span>:featured?<span className="pricing-tag pricing-tag-accent">Recommandé</span>:null}</div>
      <p className="pricing-audience">{copy.audience==="Recommandé"?"Pour aller plus vite":copy.audience}</p>
-     <p className="pricing-price"><strong>{number(price)}</strong><span>FCFA {yearly?"/ an":"/ 30 jours"}</span></p>
+     <p className="pricing-price"><strong>{number(price)}</strong><span>FCFA {yearly?"/ an":"/ 30 jours"}</span></p>{yearly&&<p className="pricing-audience">soit {number(Math.round(price/12))} FCFA par mois</p>}
      <p className="pricing-intro">{copy.intro}</p>
      <ul>{benefits.map(line=><li key={line}><Check size={15} aria-hidden="true"/>{line}</li>)}</ul>
      <button type="button" className={"pricing-cta"+(featured&&!act.disabled?" is-primary":"")} disabled={act.disabled} aria-label={act.disabled?act.label+" : "+plan.name:act.label+", "+number(price)+" FCFA"} onClick={()=>void choose(id)}>{act.label}{!act.disabled&&<ArrowUpRight size={16} aria-hidden="true"/>}</button>
@@ -101,6 +101,7 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
     </table>
     {guest&&<p className="pricing-compare-note">Connectez-vous pour choisir votre forfait. Le paiement se fait par Mobile Money.</p>}
    </div>}
+   {catalog&&<p className="pricing-note">Les crédits mesurent le travail de Braand (discussions, créations, outils) : un seul solde, visible à tout moment dans Facturation. Les crédits du forfait expirent à la fin de la période. Renouvellement volontaire, sans prélèvement automatique.</p>}
    {!owner&&!guest&&<p className="pricing-note">Seul le propriétaire de l’espace peut changer de forfait. Demandez-lui de passer au forfait qui vous convient.</p>}
    <footer className="pricing-foot"><span>Paiement Mobile Money sécurisé</span><span>Sans engagement</span><span>Vos dépenses restent sous votre contrôle</span><button type="button" onClick={()=>{if(guest){setCompare(value=>!value);return;}onDetails();}}>{guest&&compare?"Masquer le comparatif":"Comparer en détail"}</button></footer>
   </div>
