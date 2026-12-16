@@ -18,6 +18,7 @@ import {withoutSupplierNames} from '@/lib/supplier-names.mjs';
 import {containsExplicitLoginSecret} from '@/lib/chat-secret-guard.mjs';
 import {privateJSON} from '@/lib/private-json';
 import {enforceRateLimit} from '@/lib/rate-limit';
+import {conversationHiddenFrom} from '@/lib/workspace-visibility.mjs';
 export async function POST(request:Request){
  let tenant="",conversationId="",locked=false,budget:RunBudget|undefined;
  try{
@@ -36,7 +37,7 @@ export async function POST(request:Request){
    if(!row?.result)throw new AppError('Résultat indisponible pour cette discussion.',404);
    receiptResult=row.result;
   }
-  const conversation=body.conversationId?await getResource(tenant,body.conversationId):await createResource(tenant,"conversation",body.text.slice(0,70),{projectId:body.projectId??null},"saved");if(conversation.kind!=="conversation"||conversation.status==="deleted")throw new AppError("Discussion invalide.");const sidebar=conversation.data.sidebar;if(sidebar&&typeof sidebar==="object"&&!Array.isArray(sidebar)&&(sidebar as Record<string,unknown>).archived===true)throw new AppError("Restaurez cette discussion avant de la continuer.",409);conversationId=conversation.id;if(body.projectId!==undefined&&resourceProject(conversation.data)!==body.projectId)throw new AppError("Cette discussion appartient à un autre projet. Ouvrez une nouvelle discussion.",409,"project_scope_mismatch");
+  const conversation=body.conversationId?await getResource(tenant,body.conversationId):await createResource(tenant,"conversation",body.text.slice(0,70),{projectId:body.projectId??null,ownerId:who.user.userId},"saved");if(conversation.kind!=="conversation"||conversation.status==="deleted")throw new AppError("Discussion invalide.");const sidebar=conversation.data.sidebar;if(sidebar&&typeof sidebar==="object"&&!Array.isArray(sidebar)&&(sidebar as Record<string,unknown>).archived===true)throw new AppError("Restaurez cette discussion avant de la continuer.",409);conversationId=conversation.id;if(body.projectId!==undefined&&resourceProject(conversation.data)!==body.projectId)throw new AppError("Cette discussion appartient à un autre projet. Ouvrez une nouvelle discussion.",409,"project_scope_mismatch");
   const lock=await db().prepare("UPDATE resources SET status='streaming',updated_at=? WHERE id=? AND workspace_id=? AND (status!='streaming' OR updated_at<?)").bind(Date.now(),conversationId,tenant,Date.now()-300000).run();if(!lock.meta.changes)throw new AppError("Une réponse est déjà en cours dans cette discussion.",409);
   locked=true;
   const userMessageId=body.receiptId?'connector-receipt:'+body.receiptId:uid();
@@ -68,9 +69,9 @@ export async function POST(request:Request){
  }catch(error){if(budget)await finishRunBudget(budget);if(locked)await db().prepare("UPDATE resources SET status='saved' WHERE id=? AND workspace_id=?").bind(conversationId,tenant).run();return failure(error);}
 }
 export async function GET(request:Request){try{
- const {tenant,user}=await identity(request),url=new URL(request.url),runId=url.searchParams.get("runId"),conversationId=url.searchParams.get("conversationId");
+ const {tenant,user,role}=await identity(request),url=new URL(request.url),runId=url.searchParams.get("runId"),conversationId=url.searchParams.get("conversationId");
  if(runId){const run=await db().prepare("SELECT id,workspace_id,conversation_id,status,error,created_at,updated_at FROM runs WHERE id=? AND workspace_id=?").bind(runId,tenant).first();if(!run)throw new AppError("Réponse introuvable.",404);const rawCursor=Number(url.searchParams.get("after")||0);if(!Number.isSafeInteger(rawCursor)||rawCursor<0)throw new AppError("Curseur invalide.");const cursor=rawCursor;const events=await db().prepare("SELECT seq,type,data FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT 2000").bind(runId,cursor).all<{seq:number;type:string;data:string}>();return Response.json({run,events:events.results.map(r=>({...r,data:JSON.parse(r.data)})),nextAfter:events.results.at(-1)?.seq??cursor,hasMore:events.results.length===2000});}
- if(!conversationId)throw new AppError("Discussion requise.");const conversation=await getResource(tenant,conversationId);if(conversation.kind!=="conversation"||conversation.status==="deleted")throw new AppError("Discussion introuvable.",404);
+ if(!conversationId)throw new AppError("Discussion requise.");const conversation=await getResource(tenant,conversationId);if(conversation.kind!=="conversation"||conversation.status==="deleted"||conversationHiddenFrom(conversation,role,user.userId))throw new AppError("Discussion introuvable.",404);
  type StoredMessage={id:string;role:string;content:string;attachments:string;created_at:number;run_id:string|null;run_status:string|null;feedback:'up'|'down'|null};
  type MessageBlock={type:string;text?:string;response?:unknown};
  const rows=await db().prepare("SELECT m.id,m.role,m.content,m.attachments,m.created_at,m.run_id,r.status run_status,f.feedback FROM messages m LEFT JOIN runs r ON r.id=m.run_id AND r.workspace_id=m.workspace_id LEFT JOIN response_feedback f ON f.message_id=m.id AND f.workspace_id=m.workspace_id AND f.user_id=? WHERE m.workspace_id=? AND m.conversation_id=? ORDER BY m.created_at,m.rowid").bind(user.userId,tenant,conversationId).all<StoredMessage>();
