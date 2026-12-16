@@ -747,7 +747,7 @@ try{
   checks.push('Library gallery and list search, sort, filter and retain scoped pins; show only actual previews; reject unsafe images and unavailable files; stay within mobile width without starting a model');
 
   const primary=page.getByRole('navigation',{name:'Navigation principale',exact:true});
-  for(const name of ['Chat','Bibliothèque','Activité'])assert.equal(await primary.getByRole('button',{name,exact:true}).count(),1);
+  for(const name of ['Discussion','Bibliothèque','Activité'])assert.equal(await primary.getByRole('button',{name,exact:true}).count(),1);
   for(const name of ['Missions','Automatisations','Plus d’outils','Studio','Campagnes'])assert.equal(await primary.getByRole('button',{name,exact:true}).count(),0);
   assert.equal(await primary.getByRole('button',{name:'Connecteurs',exact:true}).count(),0);
   assert.ok(await primary.getByRole('region',{name:'Projets',exact:true}).isVisible());
@@ -766,11 +766,11 @@ try{
   await activitySections.getByRole('button',{name:'Performances',exact:true}).click();await page.getByRole('heading',{name:'Tableau de bord',exact:true}).waitFor();
   assert.equal(await primary.getByRole('button',{name:'Activité',exact:true}).getAttribute('aria-current'),'page');
   await activitySections.getByRole('button',{name:'Missions',exact:true}).click();await page.getByRole('heading',{name:'Missions',exact:true}).waitFor();assert.equal(new URL(page.url()).searchParams.has('section'),false);
-  await primary.getByRole('button',{name:'Chat',exact:true}).click();
+  await primary.getByRole('button',{name:'Discussion',exact:true}).click();
   await page.keyboard.press('Control+k');const shortcuts=page.getByRole('group',{name:'Accès rapides',exact:true});await shortcuts.waitFor();
   for(const name of ['Campagnes','Calendrier des publications','Automatisations'])assert.equal(await shortcuts.getByRole('button',{name:new RegExp('^'+name)}).count(),1);
   await page.getByRole('textbox',{name:'Rechercher dans votre espace',exact:true}).fill('calendrier');await shortcuts.getByRole('button',{name:/^Calendrier des publications/}).click();await page.getByRole('heading',{name:'Publications',exact:true}).waitFor();
-  await primary.getByRole('button',{name:'Chat',exact:true}).click();
+  await primary.getByRole('button',{name:'Discussion',exact:true}).click();
   await page.getByRole('button',{name:'Replier la navigation',exact:true}).click();
   const collapsedActivity=primary.getByRole('button',{name:'Activité',exact:true});await collapsedActivity.waitFor();const activityBounds=await collapsedActivity.boundingBox();assert.ok(activityBounds.x>=0&&activityBounds.x+activityBounds.width<=1280);
   await page.getByRole('button',{name:'Déployer la navigation',exact:true}).click();await page.waitForFunction(()=>Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)===248);await capture({path:path.join(output,'essential-sidebar-desktop.png'),fullPage:true});
