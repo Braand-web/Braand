@@ -195,14 +195,15 @@ test('wiring: client api timeout and French error mapping', () => {
   assert.match(api, /network_error/);
 });
 
-test('wiring: studio cap selector, warning, composer counter, aria-live status', () => {
+test('wiring: studio adaptive cap without visible control, warning, composer counter, aria-live status', () => {
   const studio = source('app/studio.tsx');
   assert.match(studio, /adaptiveCreditCap/);
-  assert.match(studio, /CREDIT_CAP_CHOICES\.map/);
   assert.match(studio, /crédits de bienvenue/);
   assert.match(studio, /maxLength=\{COMPOSER_MAX_CHARS\}/);
   assert.match(studio, /composer-counter/);
   assert.doesNotMatch(studio, /useState\(10\)/);
+  assert.doesNotMatch(studio, /credit-cap-select/, 'the boss refused any visible cap selector or button');
+  assert.doesNotMatch(studio, /braand\.max-credits/, 'no persisted per-message cap preference without a control');
   const status = source('components/ui/ai-status.tsx');
   assert.match(status, /aria-live="polite"/);
   assert.doesNotMatch(status, /key=\{text\} role="status"/);
