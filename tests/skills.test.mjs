@@ -122,7 +122,7 @@ test('growth pack adds focused sales and retention methods without a second rout
 test('video methods expose reviewed references and templates, with no executable archive entries',async()=>{
  const discovery=searchSkills({query:'montage anime AMV typographie',category:'creative'});
  assert.equal(discovery.skills[0]?.id,'video-motion-studio');
- assert.equal(reviewedSkillMetadata().find(skill=>skill.id==='video-motion-studio')?.category,'creative');
+ assert.equal(skillCatalogMetadata().find(skill=>skill.id==='video-motion-studio')?.category,'creative');
  const session=createSkillSession(),entry=await readSkill({id:'video-motion-studio'},session);
  assert.equal(entry.capability,'media_proposal');
  assert.equal(entry.provenance.revision,'43e8544a2b894204e715dc75ff399e009bc627fa39c31fb0041324b7e9d18e7a');
