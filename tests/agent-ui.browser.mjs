@@ -202,8 +202,8 @@ try{
   };
   await page.addInitScript(()=>{window.__copyFail=false;window.__copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{if(window.__copyFail)throw new Error('Clipboard denied');window.__copied.push(text);}}});});
   await page.goto(origin);await page.getByRole('textbox',{name:'Votre demande à Braand'}).waitFor();
-  await page.getByText('12 réservés · non débités',{exact:true}).waitFor();
   assert.equal(await page.locator('.account-credit-row > small').innerText(),'200 disponibles');
+  assert.equal(await page.locator('.account-reserved-credits').count(),0,'no reserved-credits line in the account selector');
   await capture({path:path.join(output,'credit-reservation-desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Ouvrir la navigation',exact:true}).click();
   assert.ok(await page.locator('.account-trigger').evaluate(element=>element.scrollWidth<=element.clientWidth));
@@ -212,7 +212,7 @@ try{
   walletReserved=0;walletAvailable=211.8;
   await page.waitForFunction(()=>document.querySelector('.account-credit-row > small')?.textContent==='211,8 disponibles');
   assert.equal(await page.locator('.account-reserved-credits').count(),0);
-  checks.push('Available and reserved credits stay distinct on desktop/mobile and settlement refreshes without reloading or charging the reservation');
+  checks.push('The full balance shows while work runs, settles without reloading, and no reserved line ever appears');
   walletAvailable=200;walletReserved=12;await page.goto(origin);await page.getByRole('textbox',{name:'Votre demande à Braand'}).waitFor();
   assert.equal(await page.locator('.brand-lockup').innerText(),'Braand');
   assert.equal(await page.locator('.brand-lockup [data-brand-logo="relais"]').count(),1);
@@ -250,13 +250,13 @@ try{
   await settings.getByText('Compte de test',{exact:true}).waitFor();
   await settings.getByText('Espace de test',{exact:true}).waitFor();
   await settings.getByText('200 crédits',{exact:true}).waitFor();
-  await settings.getByText('12 réservés',{exact:true}).waitFor();
+  assert.equal(await settings.getByText(/réservés/i).count(),0,'no reserved line in settings');
   await capture({path:path.join(output,'design-settings-general-desktop.png'),fullPage:true});
   await settings.locator('.settings-navigation').getByRole('button',{name:'Aide et raccourcis',exact:true}).click();
   await settings.getByRole('heading',{name:'Raccourcis clavier',exact:true}).waitFor();
   await settings.locator('.settings-navigation').getByRole('button',{name:'Portefeuille',exact:true}).click();
   await settings.getByText('250 crédits',{exact:true}).waitFor();
-  await settings.getByText('12 crédits',{exact:true}).waitFor();
+  assert.equal(await settings.getByText(/Réservés/).count(),0,'no reserved row in the wallet section');
   await settings.locator('.settings-navigation').getByRole('button',{name:'Stockage',exact:true}).click();await settings.getByRole('heading',{name:'Utilisation',exact:true}).waitFor();
   assert.match(await settings.locator('.settings-storage').innerText(),/^10 Mo sur /);
   assert.equal(await settings.getByRole('progressbar',{name:'Stockage utilisé',exact:true}).getAttribute('aria-valuenow'),String(10*1024*1024));

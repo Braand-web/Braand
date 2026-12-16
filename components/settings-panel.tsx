@@ -103,10 +103,7 @@ export function SettingsPanel({tab, onTabChange, user, workspace, capabilities, 
   return () => controller.abort();
  }, [cacheKey, revision, signedIn]);
 
- const workspaceReserved = quantity(signedIn ? workspace?.reserved : undefined);
- const reserved = quantity(summary?.wallet?.reserved) ?? workspaceReserved;
- const workspaceCredits = quantity(signedIn ? workspace?.credits : undefined);
- const workspaceAvailable = workspaceCredits !== undefined && workspaceReserved !== undefined && workspaceCredits >= workspaceReserved ? workspaceCredits - workspaceReserved : undefined;
+ const workspaceAvailable = quantity(signedIn ? workspace?.credits : undefined);
  const available = quantity(summary?.wallet?.available) ?? workspaceAvailable;
  const allowance = quantity(summary?.creditAllowance);
  const storage = quantity(summary?.meters?.storage);
@@ -156,7 +153,7 @@ export function SettingsPanel({tab, onTabChange, user, workspace, capabilities, 
       <h4 id="settings-workspace-title">Mon espace</h4>
       <div className="settings-card">
        <dl className="settings-details"><div className="settings-row"><dt>Espace de travail</dt><dd>{workspace?.name || "Indisponible"}</dd></div></dl>
-       <div className="settings-row settings-row-action"><div className="settings-row-copy"><span>Crédits disponibles</span><strong><Value value={available !== undefined ? `${number(available)} crédits` : undefined} loading={loading}/></strong><small>{reserved !== undefined ? `${number(reserved)} réservés` : loading ? "Chargement des réservations…" : "Réservations indisponibles"}</small></div><button type="button" className="settings-button" onClick={() => onTabChange("credits")}>Voir le portefeuille<ChevronRight size={14} aria-hidden="true"/></button></div>
+       <div className="settings-row settings-row-action"><div className="settings-row-copy"><span>Crédits disponibles</span><strong><Value value={available !== undefined ? `${number(available)} crédits` : undefined} loading={loading}/></strong></div><button type="button" className="settings-button" onClick={() => onTabChange("credits")}>Voir le portefeuille<ChevronRight size={14} aria-hidden="true"/></button></div>
        <div className="settings-row settings-row-action"><div className="settings-row-copy"><span>Forfait</span><small><Value value={plan ?? (subscription === null ? "Aucun abonnement actif" : undefined)} loading={loading}/></small></div><button type="button" className="settings-button" onClick={() => onTabChange("billing")}>Facturation<ChevronRight size={14} aria-hidden="true"/></button></div>
       </div>
      </section>}
@@ -173,7 +170,7 @@ export function SettingsPanel({tab, onTabChange, user, workspace, capabilities, 
     {signedIn && (tab === "skills" || tab === "billing" || tab === "team") && <div className={"settings-slot settings-slot-" + tab}>{slots[tab] ?? <p className="settings-intro">Cette rubrique est indisponible pour le moment.</p>}</div>}
     {tab === "credits" && signedIn && <>
      <p className="settings-intro">Les crédits sont partagés par votre organisation.</p>
-     <section className="settings-section" aria-labelledby="settings-credits-title"><h4 id="settings-credits-title">Crédits</h4><dl className="settings-card settings-details"><div className="settings-row"><dt>Disponibles</dt><dd className="settings-strong"><Value value={available !== undefined ? `${number(available)} crédits` : undefined} loading={loading}/></dd></div><div className="settings-row"><dt>Réservés</dt><dd><Value value={reserved !== undefined ? `${number(reserved)} crédits` : undefined} loading={loading}/></dd></div><div className="settings-row"><dt>Allocation par période</dt><dd><Value value={allowance !== undefined ? `${number(allowance)} crédits` : undefined} loading={loading}/></dd></div></dl></section>
+     <section className="settings-section" aria-labelledby="settings-credits-title"><h4 id="settings-credits-title">Crédits</h4><dl className="settings-card settings-details"><div className="settings-row"><dt>Disponibles</dt><dd className="settings-strong"><Value value={available !== undefined ? `${number(available)} crédits` : undefined} loading={loading}/></dd></div><div className="settings-row"><dt>Allocation par période</dt><dd><Value value={allowance !== undefined ? `${number(allowance)} crédits` : undefined} loading={loading}/></dd></div></dl></section>
      <div className="settings-billing-footer"><button type="button" className="settings-button settings-primary" onClick={() => onTabChange("billing")}>Voir la facturation<ChevronRight size={15} aria-hidden="true"/></button><p>Retrouvez les offres et les opérations de votre organisation.</p></div>
     </>}
     {tab === "storage" && signedIn && <>
