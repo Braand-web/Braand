@@ -84,7 +84,7 @@ try{
     const field=page.locator('.composer textarea'),composer=page.locator('.composer');
     const controls=()=>page.locator('.composer-tools').evaluate(node=>{const clone=node.cloneNode(true);clone.querySelectorAll('[disabled]').forEach(button=>button.removeAttribute('disabled'));const counter=clone.querySelector('.composer-counter');if(counter)counter.textContent='';return clone.outerHTML;});
     const before=await controls(),empty=await composer.boundingBox();
-    if(width>=768)assert.equal(empty.height,66); // folded composer, no cap control
+    if(width>=768)assert.equal(empty.height,58); // folded composer, no cap control, counter inside the right group
     if(securePreview){
       const plus=await page.getByRole('button',{name:'Joindre une image ou un document',exact:true}).boundingBox();
       assert.ok(plus&&plus.width>=28,'attachment button remains visible');
