@@ -35,7 +35,7 @@ html[data-design-system="muse"] .session-unavailable>.button{min-height:44px;fle
 }
 
 /* Short viewports: the welcome (composer + onboarding quick wins) fits one screen. */
-@media (max-height:820px){
+@media (max-height:720px){
   html[data-design-system="muse"] .welcome-inner{padding-top:8px;padding-bottom:12px}
   html[data-design-system="muse"] .welcome-symbol{display:none}
   html[data-design-system="muse"] .welcome h1{font-size:24px;line-height:30px;margin:8px 0}

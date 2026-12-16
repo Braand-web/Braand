@@ -45,7 +45,7 @@
   .wrap{padding:16px}
 }
 /* Short viewports (tablet 774x668): keep the whole welcome on one screen. */
-@media(max-height:820px){
+@media(max-height:720px){
   .wrap{margin-top:14px;padding:12px 14px;border-radius:16px}
   .head h2{font-size:15px}
   .head p{margin-top:4px;font-size:12px;line-height:1.4}
@@ -54,7 +54,7 @@
   .cardTitle{font-size:13px}
   .cardResult{font-size:12px;line-height:1.4}
 }
-@media(max-height:820px){
+@media(max-height:720px){
   .head p{display:none}
   .cardResult{display:none}
 }
