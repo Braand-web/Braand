@@ -25,7 +25,9 @@
     "cloudflare:deploy:staging": "wrangler deploy --config .wrangler/deploy/staging.json",
     "cloudflare:deploy:production": "wrangler deploy --config .wrangler/deploy/production.json",
     "evals": "node scripts/run-evals.mjs",
-    "backup:drill": "node scripts/backup-restore-drill.mjs"
+    "backup:drill": "node scripts/backup-restore-drill.mjs",
+    "smoke:prod": "node scripts/smoke-prod.mjs",
+    "inspect:sessions": "node scripts/inspect-sessions.mjs --dry-run"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
