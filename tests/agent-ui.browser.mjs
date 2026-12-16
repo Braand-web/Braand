@@ -439,7 +439,7 @@ try{
     await settings.getByRole('button',{name:'Fermer les paramètres',exact:true}).click();await settings.waitFor({state:'hidden'});await composer.waitFor();
   }
   const beforeReturn={quotes:quoteRequests.length,checkout:checkoutCalls,authorizations:authorizationRequests.length,revocations:revocationRequests.length};
-  await page.goto(origin+'/?billingOrder=fixture-return-order');await settings.waitFor();await settings.getByText('Paiement enregistré : Paiement attendu.',{exact:true}).waitFor();
+  await page.goto(origin+'/?billingOrder=fixture-return-order');await settings.waitFor();await settings.getByText('Confirmation du paiement en cours…',{exact:true}).waitFor();
   assert.ok(orderVerificationRequests.some(request=>request.id==='fixture-return-order'&&request.verify==='true'));
   assert.deepEqual({quotes:quoteRequests.length,checkout:checkoutCalls,authorizations:authorizationRequests.length,revocations:revocationRequests.length},beforeReturn);
   checks.push('Billing lives inside settings; legacy URLs and payment returns open the dialog and only verify the existing order');
