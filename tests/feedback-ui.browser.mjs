@@ -62,7 +62,7 @@ try{
  await page.getByRole('button',{name:'Signaler',exact:true}).click();await page.getByText('Merci, l’équipe va regarder.').waitFor();
  pass('a member replies and reports with confirmation');
  await page.getByRole('button',{name:'Toutes les suggestions'}).click();await page.getByRole('button',{name:'Nouvelle suggestion'}).first().click();
- await page.getByRole('radio',{name:'Bug'}).click();assert.equal(await page.getByLabel(/Problème de sécurité/).count(),1);
+ await page.getByRole('radio',{name:'Problème',exact:true}).click();assert.equal(await page.getByLabel(/Problème de sécurité/).count(),1);
  await page.getByRole('radio',{name:'Fonctionnalité'}).click();assert.equal(await page.getByLabel(/Problème de sécurité/).count(),0,'security only for a bug');
  await page.getByLabel('Titre').fill('Envoyer mes factures par e-mail');await page.getByText('Déjà proposé ? Votez plutôt que republier :').waitFor();
  assert.equal(await page.getByRole('button',{name:'Publier'}).isDisabled(),false);
