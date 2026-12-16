@@ -5,14 +5,15 @@ import Image from 'next/image';
 import { AiStatus } from '@/components/ui/ai-status';
 import { api } from '@/lib/client-api';
 import {userFacingError} from '@/lib/user-facing-errors';
+import { RECOVERY_MAX_MS, pollDelay, pollingExpired } from '@/lib/session-resilience.mjs';
 import type { Resource } from '@/lib/contracts';
 import './media-generation-preview.css';
 
 const GridReveal = lazy(() => import('@/components/ui/grid-reveal'));
 type GenerationState = 'waiting' | 'generating' | 'checking' | 'error' | 'uncertain';
 type PollResult = {status:string;resourceId?:string};
-const MAX_CHECKS = 120;
-const POLL_INTERVAL_MS = 5000;
+// Poll until a terminal status, with backoff, for up to 15 minutes:
+// a slow generation is followed, not abandoned mid-flight.
 
 /** Only observes a previously approved operation. It never submits a generation. */
 export function MediaGenerationPreview({proposal,kind,onReady}:{proposal:Resource;kind?:string;onReady:(resource:Resource)=>void}) {
@@ -23,6 +24,7 @@ export function MediaGenerationPreview({proposal,kind,onReady}:{proposal:Resourc
   useEffect(() => {callbacks.current = {onReady};});
   useEffect(() => {
     let disposed = false, stopped = false, inFlight = false, checks = 0, failures = 0;
+    const startedAt = Date.now();
     let timeout:ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     const poll = async () => {
@@ -52,12 +54,14 @@ export function MediaGenerationPreview({proposal,kind,onReady}:{proposal:Resourc
         }
         setState(data.status === 'IN_QUEUE' ? 'waiting' : 'generating');
         setReason('');
-        if(checks >= MAX_CHECKS) {stopped = true;setState('uncertain');setReason('Le résultat prend plus de temps que prévu. Vous pouvez reprendre la vérification.');return;}
-        timeout = setTimeout(poll,POLL_INTERVAL_MS);
+        if(pollingExpired(startedAt,Date.now(),RECOVERY_MAX_MS)) {stopped = true;setState('uncertain');setReason('Le résultat prend plus de temps que prévu (15 minutes de suivi). Vous pouvez reprendre la vérification.');return;}
+        timeout = setTimeout(poll,pollDelay(checks,{base:3000,max:10000}));
       } catch(error) {
         if(disposed) return;
         failures++;
-        if(failures < 3) timeout = setTimeout(poll,POLL_INTERVAL_MS * failures);
+        // Transient poll failures retry with backoff inside the same
+        // 15-minute budget; only the deadline (or a terminal status) stops.
+        if(!pollingExpired(startedAt,Date.now(),RECOVERY_MAX_MS)) timeout = setTimeout(poll,pollDelay(failures,{base:3000,max:15000}));
         else {stopped = true;setState('error');setReason(userFacingError(error,'Impossible de vérifier cette génération. Réessayez dans un instant.'));}
       } finally {inFlight = false;}
     };

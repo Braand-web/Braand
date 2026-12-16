@@ -39,7 +39,7 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
  const yearly=annual&&annualAvailable;
  const pro=catalog?.plans.pro,monthsFree=pro&&pro.annualPrice?Math.round((pro.periodPrice*12-pro.annualPrice)/pro.periodPrice):0;
  const compareRows=catalog?[
-  {label:"Crédits chaque mois",cell:(id:PlanId)=>number(catalog.plans[id].credits)},
+  {label:"Crédits par période (30 jours, ou chaque mois en annuel)",cell:(id:PlanId)=>number(catalog.plans[id].credits)},
   {label:"Missions et autonomie",cell:(id:PlanId)=>PLAN_COPY[id].autonomy},
   {label:"Sites en ligne",cell:(id:PlanId)=>String(catalog.plans[id].sites??SITES_FALLBACK[id])},
   {label:"Équipe",cell:(id:PlanId)=>catalog.plans[id].members===1?"Vous seul":number(catalog.plans[id].members)+" membres"},
@@ -68,7 +68,7 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
    <button type="button" className="pricing-close" aria-label="Fermer les tarifs" onClick={onClose}><X size={20} aria-hidden="true"/></button>
    <header className="pricing-head">
     <h2 id="pricing-title">Faites travailler Braand pour vous, tous les jours.</h2>
-    <p>Un forfait, des crédits chaque mois, et une équipe qui ne dort jamais. Changez quand vous voulez.</p>
+    <p>Un forfait pour 30 jours (ou un an), des crédits à chaque période, et une équipe qui ne dort jamais. Prix TTC, total affiché avant paiement.</p>
     {annualAvailable&&<div className="pricing-cycle" role="group" aria-label="Période de paiement">
      <button type="button" aria-pressed={!yearly} onClick={()=>setAnnual(false)}>30 jours</button>
      <button type="button" aria-pressed={yearly} onClick={()=>setAnnual(true)}>Annuel{monthsFree>0&&<span>{monthsFree} mois offerts</span>}</button>
@@ -79,7 +79,7 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
     const plan=catalog.plans[id],copy=PLAN_COPY[id],current=currentPlan===id,featured=id==="pro",act=action(id);
     const price=yearly?plan.annualPrice!:plan.periodPrice;
     const benefits=[
-     number(plan.credits)+" crédits chaque mois",
+     number(plan.credits)+(yearly?" crédits chaque mois d’abonnement":" crédits pour 30 jours"),
      copy.autonomy,
      (plan.sites??SITES_FALLBACK[id])+" sites en ligne",
      plan.members===1?"Pour vous seul · "+copy.support:plan.members+" membres · "+copy.support,
@@ -87,7 +87,7 @@ export function PricingDialog({open,onClose,currentPlan,owner,guest,signInHref,o
     return <article key={id} className="pricing-card" data-featured={featured||undefined} data-current={current||undefined} aria-labelledby={"pricing-"+id}>
      <div className="pricing-card-top"><h3 id={"pricing-"+id}>{plan.name}</h3>{current?<span className="pricing-tag">Votre forfait</span>:featured?<span className="pricing-tag pricing-tag-accent">Recommandé</span>:null}</div>
      <p className="pricing-audience">{copy.audience==="Recommandé"?"Pour aller plus vite":copy.audience}</p>
-     <p className="pricing-price"><strong>{number(price)}</strong><span>FCFA {yearly?"/ an":"/ 30 jours"}</span></p>{yearly&&<p className="pricing-audience">soit {number(Math.round(price/12))} FCFA par mois</p>}
+     <p className="pricing-price"><strong>{number(price)}</strong><span>FCFA TTC {yearly?"/ an":"/ 30 jours"}</span></p>{yearly&&<p className="pricing-audience">soit {number(Math.round(price/12))} FCFA par mois</p>}
      <p className="pricing-intro">{copy.intro}</p>
      <ul>{benefits.map(line=><li key={line}><Check size={15} aria-hidden="true"/>{line}</li>)}</ul>
      <button type="button" className={"pricing-cta"+(featured&&!act.disabled?" is-primary":"")} disabled={act.disabled} aria-label={act.disabled?act.label+" : "+plan.name:act.label+", "+number(price)+" FCFA"} onClick={()=>void choose(id)}>{act.label}{!act.disabled&&<ArrowUpRight size={16} aria-hidden="true"/>}</button>

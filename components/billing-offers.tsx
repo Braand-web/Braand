@@ -49,7 +49,7 @@ function CreditInstrument({credits,maximum,annual}:{credits:number;maximum:numbe
    <circle className={styles.innerRing} cx="200" cy="200" r="104"/>
    <g className={styles.knob} style={{transform:`rotate(${fraction*359}deg)`}}><circle className={styles.knobGlow} cx="200" cy="50" r="9"/><circle cx="200" cy="50" r="3.5" fill="white"/></g>
   </svg>
-  <div className={styles.gaugeValue} aria-live="polite" aria-atomic="true"><span>Crédits</span><strong>{number(credits)}</strong><span>{annual?'par mois':'pour 30 jours'}</span></div>
+  <div className={styles.gaugeValue} aria-live="polite" aria-atomic="true"><span>Crédits</span><strong>{number(credits)}</strong><span>{annual?'par mois d’abonnement':'pour 30 jours'}</span></div>
  </div>;
 }
 
@@ -82,7 +82,7 @@ export default function BillingOffers({plans,free,paymentsEnabled,priceLabel,ann
    </div>
    <div className={styles.details}>
     <div className={styles.planIntro}><div><h2>{plan.name}</h2><span className={styles.planChip}>{currentPlan===selected?'Votre forfait':copy.audience}</span></div><p>{copy.intro}</p></div>
-    <div className={styles.priceBlock}><div className={styles.price}>{selected==='enterprise'&&<span>À partir de</span>}<strong>{number(price)}</strong><span>FCFA</span></div><p>{annual?'Pour 12 mois · 2 mois offerts':'Pour 30 jours'} · soit {number(perDay)} FCFA/jour{selected==='enterprise'?` pour ${number(plan.members)} membres`:''} · {priceLabel}</p></div>
+    <div className={styles.priceBlock}><div className={styles.price}>{selected==='enterprise'&&<span>À partir de</span>}<strong>{number(price)}</strong><span>FCFA</span></div><p>{priceLabel} · {annual?'Pour 12 mois · 2 mois offerts':'Pour 30 jours'} · soit {number(perDay)} FCFA/jour{selected==='enterprise'?` pour ${number(plan.members)} membres`:''} · {priceLabel}</p></div>
     <button type="button" className={styles.choose} disabled={busy||!owner||!paymentsEnabled} onClick={()=>onChoose(selected,annual?'annual':'period')}>{busy?'Préparation…':`${currentPlan===selected?'Renouveler':'Choisir'} ${plan.name}`}<ArrowUpRight size={17} aria-hidden="true"/></button>
     {!owner&&<p className={styles.ownerNote}>Seul le propriétaire de l’espace peut gérer les paiements.</p>}
     <div><dl className={styles.specs}>{specs.map(spec=><div key={spec.label}><div className={styles.specLine}><dt>{spec.label}</dt><dd>{spec.value}</dd></div><span className={styles.bar} aria-hidden="true"><span style={{width:`${spec.max>0?Math.min(100,spec.quantity/spec.max*100):0}%`}}/></span></div>)}</dl><p className={styles.comparisonNote}>Sur tous les forfaits : un cerveau qui s’adapte à chaque demande, rapide au quotidien et expert sur vos dossiers importants. Les barres comparent au forfait Entreprise.</p></div>

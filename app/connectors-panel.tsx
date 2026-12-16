@@ -164,7 +164,7 @@ function ConnectorApprovalContent({resource,onUpdated}:{resource:Resource;onUpda
  const decide=async(decision:"approve"|"reject")=>{
   if(pending.current||!awaiting||decision==="approve"&&blocked)return;
   pending.current=true;setBusy(decision);setError("");
-  try{const result=await api<Resource>("/api/connectors/approvals/"+encodeURIComponent(current.id),post({decision}));if(mounted.current){setCurrent(result);await onUpdated?.(result);}}
+  try{const result=await api<Resource>("/api/connectors/approvals/"+encodeURIComponent(current.id),{...post({decision}),timeoutMs:150000});if(mounted.current){setCurrent(result);await onUpdated?.(result);}}
   catch(error){if(mounted.current)setError(errorMessage(error));}
   finally{pending.current=false;if(mounted.current)setBusy(null);}
  };

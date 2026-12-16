@@ -80,7 +80,7 @@ export function ConnectorActionCard({resource,onUpdated}:{resource:Resource;onUp
  const allFields=[{label:"Action",value:connectorActionLabel(text(data.toolkit),text(data.toolSlug))},...fields,...(instant&&Number.isFinite(credits)?[{label:"Plafond",value:credits+" crédits"}]:[])];
  const decide=async(decision:"approve"|"reject")=>{
   if(pending.current)return;pending.current=true;setBusy(decision);setError("");
-  try{const result=await api<Resource>("/api/connectors/approvals/"+encodeURIComponent(current.id),post({decision}));setCurrent(result);onUpdated?.(result,decision);}
+  try{const result=await api<Resource>("/api/connectors/approvals/"+encodeURIComponent(current.id),{...post({decision}),timeoutMs:150000});setCurrent(result);onUpdated?.(result,decision);}
   catch(e){setError(errorText(e));}finally{pending.current=false;setBusy(null);}
  };
  const awaiting=["pending","awaiting_approval"].includes(status);

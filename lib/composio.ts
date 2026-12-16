@@ -5,11 +5,13 @@ import {config, db, uid, authorize, createResource, getResource, updateResource}
 import {AppError} from './core.mjs';
 import {currentSubscription, reserve, settleHold, type BillingIdentity} from './billing';
 import {modelRate} from './metering';
+import {microsToXaf} from './provider-metering.mjs';
 import {instantExplicitlyEnabled} from './execution-policy.mjs';
 import {safeComposioUserId,parseInstantCatalog,instantPlanLimits,parseActualInstantCharge,canonicalJSON,isGenericBrowserTool} from './composio-policy.mjs';
 import {CONNECTOR_CATALOG,allowlistEnforced,classifyConnectorCall,connectorHonestState} from './connector-policy.mjs';
 import {createPendingConnection} from './guided-connection';
 import {guidedConnectionNotice} from './guided-connection.mjs';
+import {withTimeout,COMPOSIO_READ_TIMEOUT_MS,COMPOSIO_WRITE_TIMEOUT_MS} from './session-resilience.mjs';
 
 const toolkitSchema=z.string().regex(/^[a-z][a-z0-9_]{0,99}$/);
 const slugSchema=z.string().regex(/^[A-Z][A-Z0-9_]{0,199}$/).refine(s=>!s.startsWith('COMPOSIO_'));
@@ -31,6 +33,15 @@ async function client(){
  return new Composio({apiKey:config().COMPOSIO_API_KEY,provider:new AnthropicProvider(),allowTracking:false,logLevel:'silent'});
 }
 function providerError(){return new AppError('Le service de connexion est indisponible ou la connexion doit être renouvelée. Aucun succès n’a été confirmé.',502,'composio_unavailable');}
+// Every Composio call is bounded: 60 s for reads, 120 s for writes. The SDK
+// exposes no abort, so a timed-out write may still land provider-side: its
+// state is uncertain and it is NEVER retried automatically.
+function composioCall<T>(promise:Promise<T>,kind:'read'|'write'='read'):Promise<T>{
+ const ms=kind==='write'?COMPOSIO_WRITE_TIMEOUT_MS:COMPOSIO_READ_TIMEOUT_MS;
+ return withTimeout(promise,ms,()=>new AppError(kind==='write'
+  ?'L’action connectée a dépassé 2 minutes sans confirmation. Son résultat est incertain : elle peut avoir eu lieu. Braand ne la relance pas, pour éviter un doublon. Vérifiez-la dans l’application concernée.'
+  :'La lecture connectée a dépassé 60 secondes sans réponse. Réessayez dans quelques instants.',504,'connector_timeout'));
+}
 async function log(who:BillingIdentity,tool:string,status:string,logId?:string){
  await query('INSERT INTO audit(id,workspace_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)',uid(),who.tenant,who.user.userId,'connector.'+status,tool,JSON.stringify({status,...(logId?{logId}:{})}),Date.now()).run();
 }
@@ -75,7 +86,7 @@ export async function connectorSession(who:BillingIdentity,conversationId='catal
  await authorize(who.tenant,who.user.userId,'read');
  const sdk=await client(),scopeUser=await safeComposioUserId(who.tenant,who.user.userId);
  const existing=await query('SELECT session_id FROM connector_sessions WHERE workspace_id=? AND user_id=? AND conversation_id=? AND mode=?',who.tenant,who.user.userId,conversationId,mode).first<{session_id:string}>();
- if(existing){const session=await sdk.sessions.use(existing.session_id);return {sdk,session:checkSession(session,scopeUser,mode),scopeUser};}
+ if(existing){const session=await composioCall(sdk.sessions.use(existing.session_id));return {sdk,session:checkSession(session,scopeUser,mode),scopeUser};}
  let instant:ToolRouterCreateSessionConfig['instant']=false;
  if(mode==='instant'){
   const policy=await instantPolicy(who),entries=instantCatalog();
@@ -86,10 +97,10 @@ export async function connectorSession(who:BillingIdentity,conversationId='catal
  }
  const options:ToolRouterCreateSessionConfig={instant,sandbox:{enable:false},proxyExecute:false,authConfigs:authConfigs(),manageConnections:false};
  try{
-  const created=await sdk.sessions.create(scopeUser,options);
+  const created=await composioCall(sdk.sessions.create(scopeUser,options));
   await query('INSERT OR IGNORE INTO connector_sessions(workspace_id,user_id,conversation_id,session_id,scope_user,mode,created_at) VALUES (?,?,?,?,?,?,?)',who.tenant,who.user.userId,conversationId,created.sessionId,scopeUser,mode,Date.now()).run();
   const winner=await query('SELECT session_id FROM connector_sessions WHERE workspace_id=? AND user_id=? AND conversation_id=? AND mode=?',who.tenant,who.user.userId,conversationId,mode).first<{session_id:string}>();
-  return {sdk,session:checkSession(winner?.session_id===created.sessionId?created:await sdk.sessions.use(winner!.session_id),scopeUser,mode),scopeUser};
+  return {sdk,session:checkSession(winner?.session_id===created.sessionId?created:await composioCall(sdk.sessions.use(winner!.session_id)),scopeUser,mode),scopeUser};
  }catch{throw providerError();}
 }
 
@@ -100,7 +111,7 @@ export async function listConnectorToolkits(who:BillingIdentity,params:URLSearch
  if(!connectorConfigured())return {configured:false,items:[],nextCursor:null,instant:await connectorStatus(who)};
  const {session}=await connectorSession(who);
  try{
-  const result=await session.toolkits({search:search||undefined,cursor,limit:30,...(connected?{isConnected:true}:{})});
+  const result=await composioCall(session.toolkits({search:search||undefined,cursor,limit:30,...(connected?{isConnected:true}:{})}));
   return {configured:true,items:result.items.map(t=>({slug:t.slug,name:t.name,logo:t.logo,isNoAuth:t.isNoAuth,connected:!!t.connection?.isActive,status:t.connection?.connectedAccount?.status||(t.isNoAuth?'available':'not_connected'),accountId:t.connection?.connectedAccount?.id})),nextCursor:result.cursor||null,instant:await connectorStatus(who)};
  }catch{throw providerError();}
 }
@@ -109,7 +120,7 @@ export async function authorizeConnector(who:BillingIdentity,toolkit:string){
  const {session}=await connectorSession(who);
  try{
   // Composio owns the authorization flow. Braand never supplies provider tokens or accepts consent.
-  const result=await session.authorize(toolkit);
+  const result=await composioCall(session.authorize(toolkit),'write');
   const url=new URL(result.redirectUrl!);
   if(url.protocol!=='https:'||url.username||url.password||!/(^|\.)composio\.(dev|ai)$/.test(url.hostname))throw providerError();
   await log(who,'authorize:'+toolkit,'authorization_requested');
@@ -121,7 +132,7 @@ async function listScopedAccounts(sdk:Client, filters:NonNullable<Parameters<Cli
  const cursors=new Set<string>();
  let cursor:string|undefined;
  do {
-  const page=await sdk.connectedAccounts.list({...filters,...(cursor?{cursor}:{})});
+  const page=await composioCall(sdk.connectedAccounts.list({...filters,...(cursor?{cursor}:{})}));
   items.push(...page.items);
   if(targetId && page.items.some(account=>account.id===targetId))break;
   cursor=page.nextCursor||undefined;
@@ -138,7 +149,7 @@ export async function revokeConnector(who:BillingIdentity,accountId:string){
  const {sdk,scopeUser}=await connectorSession(who);
  const result=await listScopedAccounts(sdk,{userIds:[scopeUser],limit:100},accountId);
  if(!result.items.some(a=>a.id===accountId))throw new AppError('Connexion introuvable pour cet utilisateur.',404);
- try{await sdk.connectedAccounts.revoke(accountId);await log(who,'revoke','revoked');return {revoked:true};}catch{throw providerError();}
+ try{await composioCall(sdk.connectedAccounts.revoke(accountId),'write');await log(who,'revoke','revoked');return {revoked:true};}catch{throw providerError();}
 }
 
 /** Inspect real, user-scoped connections without creating an authorization or executing a tool. */
@@ -148,7 +159,7 @@ export async function diagnoseConnectors(who:BillingIdentity,input:unknown){
  const {sdk,session,scopeUser}=await connectorSession(who);
  try{
   const [catalogue,accounts]=await Promise.all([
-   session.toolkits({toolkits:[...new Set(toolkits)],limit:8}),
+   composioCall(session.toolkits({toolkits:[...new Set(toolkits)],limit:8})),
    listScopedAccounts(sdk,{userIds:[scopeUser],toolkitSlugs:[...new Set(toolkits)],limit:100})
   ]);
   return {configured:true,permissionStatus:'not_checked',writesRequireExactApproval:true,items:catalogue.items.map(toolkit=>{
@@ -171,19 +182,19 @@ export const connectorActionTools=[
 export async function connectorAgentTools(who:BillingIdentity,conversationId:string){
  if(!connectorConfigured())return [];
  const {session}=await connectorSession(who,conversationId);
- const tools=z.array(z.object({name:z.string(),description:z.string().optional(),input_schema:z.record(z.unknown())}).passthrough()).parse(await session.tools());
+ const tools=z.array(z.object({name:z.string(),description:z.string().optional(),input_schema:z.record(z.unknown())}).passthrough()).parse(await composioCall(session.tools()));
  // Execution and authentication helpers are intentionally replaced by guarded Braand adapters.
  return [...tools.filter(t=>SAFE_META.has(t.name)),...connectorActionTools];
 }
 async function metadata(sdk:Client,call:ConnectorCall){
  if(isGenericBrowserTool(call.toolkit,call.toolSlug))throw new AppError('Utilisez le navigateur privé Braand pour cette action.',403,'browser_adapter_required');
- const tools=await sdk.tools.getRawComposioTools({tools:[call.toolSlug]});
+ const tools=await composioCall(sdk.tools.getRawComposioTools({tools:[call.toolSlug]}));
  const tool=tools.find(t=>t.slug===call.toolSlug&&t.toolkit?.slug===call.toolkit);
  if(!tool)throw new AppError('Outil introuvable. Recherchez son schéma avant de continuer.',404,'connector_tool_unknown');
  return tool;
 }
 async function ownedAccount(sdk:Client,session:Session,who:BillingIdentity,call:ConnectorCall){
- const result=await session.toolkits({toolkits:[call.toolkit],limit:1});
+ const result=await composioCall(session.toolkits({toolkits:[call.toolkit],limit:1}));
  const toolkit=result.items.find(t=>t.slug===call.toolkit);
  if(!toolkit)throw new AppError('Connecteur introuvable.',404);
  if(toolkit.connection?.isActive&&toolkit.connection.connectedAccount?.status==='ACTIVE'){
@@ -218,10 +229,10 @@ function nativeApprovalResponses(error:{inputRequests:unknown;requestState?:unkn
  }
  return responses;
 }
-async function executeConnected(who:BillingIdentity,session:Session,call:ConnectorCall,account?:string,approvalGranted=false,beforeExecute?:()=>Promise<void>,resumeAction:'write'|'approve'='write'){
+async function executeConnected(who:BillingIdentity,session:Session,call:ConnectorCall,account?:string,approvalGranted=false,beforeExecute?:()=>Promise<void>,resumeAction:'write'|'approve'='write',kind:'read'|'write'='write'){
  try{
   let result;
-  try{await beforeExecute?.();result=await session.execute(call.toolSlug,call.arguments,account?{account}:undefined);}
+  try{await beforeExecute?.();result=await composioCall(session.execute(call.toolSlug,call.arguments,account?{account}:undefined),kind);}
   catch(error){
    const {ComposioToolInputRequiredError}=await import('@composio/core');
    if(!(error instanceof ComposioToolInputRequiredError))throw error;
@@ -232,7 +243,7 @@ async function executeConnected(who:BillingIdentity,session:Session,call:Connect
    // re-checked for 'write' here; the caller names the role it verified.
    await authorize(who.tenant,who.user.userId,resumeAction);
    await beforeExecute?.();
-   try{result=await session.execute(call.toolSlug,call.arguments,{...(account?{account}:{}),inputResponses,requestState:error.requestState});}
+   try{result=await composioCall(session.execute(call.toolSlug,call.arguments,{...(account?{account}:{}),inputResponses,requestState:error.requestState}),kind);}
    catch(resumeError){
     if(resumeError instanceof ComposioToolInputRequiredError)throw new AppError('Le fournisseur demande une intervention supplémentaire. Aucun appel n’a été exécuté.',409,'connector_input_required');
     throw resumeError;
@@ -242,6 +253,7 @@ async function executeConnected(who:BillingIdentity,session:Session,call:Connect
   return result;
  }catch(error){
   if(error instanceof AppError&&['connector_approval_required','connector_input_required','work_inactive'].includes(error.code)){await log(who,call.toolSlug,error.code);throw error;}
+  if(error instanceof AppError&&error.code==='connector_timeout'){await log(who,call.toolSlug,'uncertain');throw error;}
   await log(who,call.toolSlug,'uncertain');throw providerError();
  }
 }
@@ -274,7 +286,7 @@ export async function executeConnectorAgentTool(who:BillingIdentity,conversation
  if(SAFE_META.has(name)){
   try{
    // Do not slice, summarize, filter or reconstruct SEARCH: skills must reach the native tool_result intact.
-   const result=await session.executeMeta(name as 'COMPOSIO_SEARCH_TOOLS'|'COMPOSIO_GET_TOOL_SCHEMAS',z.record(z.unknown()).parse(input));
+   const result=await composioCall(session.executeMeta(name as 'COMPOSIO_SEARCH_TOOLS'|'COMPOSIO_GET_TOOL_SCHEMAS',z.record(z.unknown()).parse(input)));
    await log(who,name,result.resultType,result.logId);return result;
   }catch{await log(who,name,'failed');throw providerError();}
  }
@@ -288,7 +300,7 @@ export async function executeConnectorAgentTool(who:BillingIdentity,conversation
   if(decision.decision==='deny')throw new AppError('Utilisez le navigateur privé Braand pour cette action.',403,'browser_adapter_required');
   await journalPolicy(who,call,decision);
   if(decision.decision==='allow_read'){
-   try{return await executeConnected(who,session,call,account);}
+   try{return await executeConnected(who,session,call,account,false,undefined,'write','read');}
    catch(error){if(!(error instanceof AppError)||error.code!=='connector_approval_required')throw error;}
   }
   return proposeAction(who,conversationId,session,call,account,work);
@@ -322,7 +334,7 @@ async function proposeAction(who:BillingIdentity,conversationId:string,session:S
   if(!policy.enabled||!entry||entry.maxCostMicros>policy.perCallMicros)throw new AppError('Cet appel Instant ne dispose pas d’un tarif vérifié compatible avec votre plafond.',409,'instant_price_unverified');
   const paid=await connectorSession(who,'instant','instant');sessionId=paid.session.sessionId;
   // Eligibility comes from the provider, independently of the application price registry.
-  const search=await paid.session.search({query:call.toolSlug,toolkits:[call.toolkit]});
+  const search=await composioCall(paid.session.search({query:call.toolSlug,toolkits:[call.toolkit]}));
   if(!search.toolkitConnectionStatuses.some(t=>t.toolkit===call.toolkit&&t.instantAccount?.allowedToolSlugs.includes(call.toolSlug)))throw new AppError('Cet outil ne prend pas en charge Instant.',409,'instant_unsupported');
   maxMicros=entry.maxCostMicros;
   await (await import('./model-pricing')).ensureModelPricing();
@@ -385,13 +397,16 @@ export async function decideConnectorAction(who:BillingIdentity,id:string,decisi
   await authorize(who.tenant,who.user.userId,'approve');
   await syncAction(who,id,'executing');
   // Reuse the proposal's own session, never a caller-supplied session/account or approval response.
-  const original=checkSession(await sdk.sessions.use(row.session_id),await safeComposioUserId(who.tenant,who.user.userId),call.mode);
+  const original=checkSession(await composioCall(sdk.sessions.use(row.session_id)),await safeComposioUserId(who.tenant,who.user.userId),call.mode);
   const workGuard=async()=>{if(linked&&!await query("SELECT w.id FROM agent_work w JOIN agent_work_artifacts a ON a.work_id=w.id WHERE a.resource_id=? AND w.workspace_id=? AND w.actor_id=? AND w.status IN ('running','waiting_approval','waiting_external') AND w.expires_at>? AND w.approved_version IS NOT NULL",id,who.tenant,who.user.userId,Date.now()).first())throw new AppError('Le travail est arrêté ou expiré.',409,'work_inactive');};
   const result=await executeConnected(who,original,call,call.mode==='instant'?'instant_account':account,true,workGuard,'approve');
   const actual=call.mode==='instant'?parseActualInstantCharge(result):0;
   const uncertain=call.mode==='instant'&&(actual===null||actual>row.max_micros);
   const status=uncertain?'uncertain':result.resultType==='completed'?'completed':'failed';
   await query('UPDATE connector_actions SET status=?,actual_micros=?,result=?,log_id=? WHERE id=?',status,actual,JSON.stringify(result),result.logId,id).run();
+  // B-31: connector spend joins provider_usage (hold settled separately,
+  // hence hold_id NULL) so the admin margin includes Composio Instant.
+  if(call.mode==='instant'&&actual!==null&&!uncertain)await query("INSERT OR IGNORE INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,request_id,rate,usage,cost_xaf,status,created_at) VALUES (?,?,?,?,NULL,'composio','connector',?,?,?,?,?,'complete',?)",'composio:'+id,who.organization,who.tenant,id,result.logId||null,JSON.stringify({kind:'composio_instant',toolkit:call.toolkit,toolSlug:call.toolSlug}),JSON.stringify({actualMicros:actual}),microsToXaf(actual,modelRate().usdXaf),Date.now()).run();
   if(holdId&&actual!==null&&!uncertain){const units=result.resultType==='failed'?0:Math.min(Math.round(data.maxCredits*100),Math.ceil(Math.round(data.maxCredits*100)*actual/row.max_micros));await settleHold(holdId,units);}
   return syncAction(who,id,status,result);
  }catch(error){
@@ -425,7 +440,7 @@ export async function socialConnectorCall(who:BillingIdentity,call:{toolkit:stri
   const valid='deliveryId' in permit?await query("SELECT d.id FROM social_deliveries d JOIN social_delivery_steps s ON s.delivery_id=d.id JOIN social_accounts a ON a.id=(SELECT account_id FROM social_posts WHERE id=d.post_id) WHERE d.id=? AND d.workspace_id=? AND d.actor_id=? AND d.status='publishing' AND s.ordinal=? AND s.status='submitting' AND s.tool_slug=? AND s.payload_digest=? AND a.connected_account_id=?",permit.deliveryId,who.tenant,who.user.userId,permit.ordinal,call.toolSlug,permit.payloadDigest,call.accountId).first():await query("SELECT r.id FROM social_replies r JOIN social_comments c ON c.id=r.comment_id JOIN social_accounts a ON a.id=c.account_id WHERE r.id=? AND r.workspace_id=? AND r.actor_id=? AND r.status='publishing' AND r.payload_digest=? AND a.connected_account_id=?",permit.replyId,who.tenant,who.user.userId,permit.payloadDigest,call.accountId).first();
   if(!valid)throw new AppError('Le mandat n’autorise pas cet envoi.',403,'social_approval_required');
  }
- return executeConnected(who,session,parsed,call.accountId,!read);
+ return executeConnected(who,session,parsed,call.accountId,!read,undefined,'write',read?'read':'write');
 }
 
 export async function socialConnections(who:BillingIdentity,toolkit:string){

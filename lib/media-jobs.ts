@@ -35,7 +35,7 @@ export async function pollMediaProposal(tenant: string, id: string) {
             result = { status: 'FAILED' };
         }
         if (result.status !== 'COMPLETED') {
-            // B-06: FAILED/CANCELLED (or no result after 24 h) settles the
+            // B-06: FAILED/CANCELLED (or no progress after 2 h) settles the
             // hold at zero instead of polling forever with credits blocked.
             const lost = Date.now() - Number(op.created_at || Date.now()) > FAL_MAX_POLL_AGE_MS;
             if (!isFalTerminalFailure(result.status) && !lost)
@@ -49,7 +49,7 @@ export async function pollMediaProposal(tenant: string, id: string) {
             if (holdId)
                 await settleHold(holdId, 0);
             await db().batch([
-                q("UPDATE provider_usage SET status='rejected' WHERE id=? AND status='unknown'", 'fal:' + op.id),
+                q("UPDATE provider_usage SET status='rejected',cost_xaf=0 WHERE id=? AND status IN ('unknown','estimated')", 'fal:' + op.id),
                 q("UPDATE resources SET status='failed',version=version+1,updated_at=? WHERE id=? AND workspace_id=? AND status!='completed'", Date.now(), id, tenant),
             ]);
             await auditLog(tenant, 'system:media', 'media.generation_failed', id, { operationId: op.id, providerStatus: result.status, refundedCredits: op.amount, lost });

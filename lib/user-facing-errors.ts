@@ -1,8 +1,15 @@
 // Presentation only. Provider URLs, accounting, error codes and tool arguments stay unchanged.
+export const NETWORK_ERROR_MESSAGE = "Connexion interrompue. Vérifiez votre réseau, puis réessayez : rien n’a été perdu.";
+export const TIMEOUT_ERROR_MESSAGE = "Le serveur met trop de temps à répondre. Réessayez dans quelques instants : votre brouillon est conservé.";
+
 // Rule: a specific French message from the server is shown as-is; anything
 // technical, English or code-like becomes a clear French message that says
 // what happened and what to do next. Raw codes never reach the screen.
 const FRENCH_MARKERS = /[àâäéèêëîïôöùûüçœæ]|\b(le|la|les|des|du|une?|et|ou|à|au|aux|en|sur|pour|avec|sans|votre|vos|vous|nous|cette?|ces|est|sont|pas|plus|par|dans|qui|que|ne|se|son|sa|ses|être|avoir|faire|tout|tous|nouvelle|nouveau|mes|mon|ma|impossible|indisponible|réessayez|vérifiez|actualisez|contactez|connexion|fichier|compte|paiement|crédits?|forfait|espace|discussion|demande|opération|accès|autorisation|refusée?|expirée?|introuvable|enregistrée?|conservée?|temporairement|veuillez|merci|attention|aucun|aucune|déjà|encore|avant|après|entre|sous|vers|depuis|pendant|chaque|autre|même|très|bien|mal|trop|assez|peu|beaucoup|comment|quand|où|pourquoi|quel|quelle|quels|quelles|celui|celle|ceux|elles|ils|elle|lui|leur|leurs|notre|nos)\b/i;
+
+export function looksFrench(message: string): boolean {
+ return FRENCH_MARKERS.test(message);
+}
 const TECHNICAL_MARKERS = /\b(failed|failure|error|errors|invalid|unauthorized|forbidden|not found|unavailable|missing|mismatch|duplicate|exceeds?|exceeded|too large|too many|required|denied|timeout|timed out|network|fetch|abort|aborted|cancelled|canceled|unknown|unsupported|unexpected|exception|stack|syntax|parse|json|http|status|code|token|secret|api[_-]?key|binding|storage|session mismatch|checkout|merchant|workflow|sandbox|errno|econn|enotfound|etimedout|socket|dns|ssl|tls|certificate|permission denied|not allowed|quota|rate limit|internal server|bad gateway|service unavailable|gateway timeout|conflict|gone|payload|request entity|unprocessable|precondition|locked|not implemented|method not allowed|request timeout|insufficient storage)\b/i;
 const CODE_LIKE = /(^|\s)[a-z]+(?:_[a-z]+){1,}(\s|$|[.:])|https?:\/\/|\bat\s+\w+\s*\(|\.m?[jt]sx?:\d+|^\s*[{[]|TypeError|ReferenceError|RangeError|SyntaxError|DOMException|ZodError/;
 
@@ -23,6 +30,9 @@ export function userFacingError(error: unknown, fallback = "Impossible de termin
  const status = error && typeof error === "object" && "status" in error && typeof (error as {status: unknown}).status === "number"
   ? (error as {status: number}).status : undefined;
  const message = raw.replace(/^\s*(?:Error|TypeError|ReferenceError|RangeError|SyntaxError)\s*:\s*/i, "").trim();
+ const code = error && typeof error === "object" && "code" in error ? String((error as {code?: unknown}).code || "") : "";
+ if (code === "client_timeout") return TIMEOUT_ERROR_MESSAGE;
+ if (code === "network_error") return NETWORK_ERROR_MESSAGE;
 
  if (/modèle requis.*tarif|tarif.*(?:modèle|taux de change)|fournisseur IA requis|catalogue IA invalide/i.test(message)) return "L’assistant est temporairement indisponible. Votre brouillon est conservé. Réessayez dans quelques instants.";
  if (/saspay/i.test(message)) return /commande.*enregistr/i.test(message)

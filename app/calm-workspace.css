@@ -44,3 +44,10 @@ html[data-design-system="muse"] .session-unavailable>.button{min-height:44px;fle
   html[data-design-system="muse"] .home-composer textarea{min-height:40px}
   html[data-design-system="muse"] .welcome-trust{margin-top:14px}
 }
+/* Session resilience: credit cap selector, composer counter, welcome warning. */
+.credit-cap{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--color-text-muted)}
+.credit-cap-select{font-size:10px;color:var(--color-text-muted);background:transparent;border:1px solid var(--color-border-strong);border-radius:20px;padding:5px 8px;min-height:32px}
+.credit-cap-select:focus-visible{outline:2px solid var(--braand-sidebar-focus,var(--color-text));outline-offset:2px}
+.composer-counter{font-size:10px;color:var(--color-text-subtle);white-space:nowrap}
+.credit-cap-warning{text-align:center;font-size:11px;line-height:1.5;color:var(--color-text-muted);padding:10px 12px 0;margin:0}
+@media(max-width:640px){.credit-cap-label{display:none}.composer-counter{display:none}}

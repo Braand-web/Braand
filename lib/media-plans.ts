@@ -13,6 +13,7 @@ import {proposalSchema} from './contracts';
 import {reserve,settleHold,type BillingIdentity} from './billing';
 import {uploadLibraryFileToFal} from './fal-storage';
 import {modelRequest} from './llm';
+import {estimatedCostXaf} from './provider-metering.mjs';
 
 // Planning ceiling for one visual review; the actual token cost is charged.
 export const REVIEW_CREDITS=6;
@@ -176,7 +177,7 @@ async function pollStep(resource:Resource,payload:PlanPayload,step:Step,state:St
   const result=await falResult(last.model,last.requestId!);
   if(isFalTerminalFailure(result.status))return failAttempt(resource,payload,step,state,last,'Le fournisseur a interrompu cette génération ('+result.status+') : crédits remboursés.');
   if(result.status!=='COMPLETED'){
-   if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Génération sans résultat après 24 h : crédits remboursés, aucun nouvel envoi automatique.');
+   if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Génération sans résultat après 2 h sans progression : crédits remboursés, aucun nouvel envoi automatique.');
    return false;
   }
   output=result.output;
@@ -184,7 +185,7 @@ async function pollStep(resource:Resource,payload:PlanPayload,step:Step,state:St
   if(error instanceof AppError&&error.code==='fal_request_unknown')return failAttempt(resource,payload,step,state,last,'Génération introuvable chez le fournisseur : crédits remboursés.');
   // Transient provider/network failure: keep the attempt submitted and let
   // the next tick poll again, bounded by the same maximum age.
-  if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Fournisseur injoignable depuis 24 h : crédits remboursés, aucun nouvel envoi automatique.');
+  if(Date.now()-last.at>FAL_MAX_POLL_AGE_MS)return failAttempt(resource,payload,step,state,last,'Fournisseur injoignable depuis 2 h : crédits remboursés, aucun nouvel envoi automatique.');
   return false;
  }
  const urls=mediaOutputURLs(output);
@@ -236,6 +237,10 @@ async function submitStep(resource:Resource,payload:PlanPayload,step:Step,state:
  catch(error){state.attempts.push({model:model.id,status:'rejected',charged:0,note:error instanceof AppError?error.message:'Paramètres invalides.',at:Date.now()});await q("UPDATE operations SET status='rejected',updated_at=? WHERE id=?",Date.now(),opId).run();return true;}
  try{
   const requestId=await submitFal(model.id,input);
+  // B-31: each plan generation leaves a costed provider_usage line at its
+  // approved ceiling, so the admin margin includes plan media spend.
+  const org=await q('SELECT organization_id FROM workspaces WHERE id=?',tenant).first<{organization_id:string}>();
+  await q("INSERT OR IGNORE INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,request_id,rate,usage,cost_xaf,status,created_at) VALUES (?,?,?,?,?,'fal','creative',?,?,?,?,'estimated',?)",'fal:'+opId,org?.organization_id||tenant,tenant,opId,run.holdId,requestId,JSON.stringify({costCeilingXaf:model.costCeilingXaf,verifiedAt:model.verifiedAt}),JSON.stringify({model:model.id,step:step.id}),estimatedCostXaf(model.costCeilingXaf),Date.now()).run();
   run.spent+=model.credits;state.status='running';
   state.attempts.push({model:model.id,requestId,status:'submitted',charged:model.credits,at:Date.now()});
   await q("UPDATE operations SET status='plan_waiting',external_id=?,updated_at=? WHERE id=?",requestId,Date.now(),opId).run();

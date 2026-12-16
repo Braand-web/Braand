@@ -8,6 +8,7 @@ import styles from './billing-panel.module.css';
 import {LoadingSkeleton} from "@/components/ds/loading";
 import {orderResult,payQuote,startCheckout} from "@/lib/billing-checkout";
 import {userFacingError} from "@/lib/user-facing-errors";
+import {PAYMENT_POLL_MAX_MS,pollDelay,pollingExpired,paymentPollDone} from "@/lib/session-resilience.mjs";
 type BillingCycle='period'|'annual';
 type Catalog={annualAvailable?:boolean;checkoutMode?:'hosted'|'invoiced';plans:Record<PlanId,BillingPlan>;packs:{quantity:number;amount:number}[];custom:null;tax?:{mode?:'exclusive'|'inclusive';configured:boolean};free:{credits:number;days:number;enabled:boolean};readiness:{enabled:boolean}};
 type Entry={id:string;kind:string;created_at:number;units:number;reference?:string};
@@ -40,7 +41,33 @@ function BillingPanelContent({onSignIn,onChange,embedded=false,initialTab,onTeam
  const signInHref='/auth/sign-in?return_to='+encodeURIComponent(returnTo);
  const load=useCallback(()=>api<Catalog>('/api/billing/catalog').then(async offers=>{setCatalog(offers);setError('');const [s,o,u]=await Promise.all([api<Summary>('/api/billing/summary'),api<Organization>('/api/billing/organization'),api<{entries:Entry[];daily?:CreditDay[];restricted?:boolean;asOf?:number}>('/api/billing/usage')]);setSummary(s);setOrg(o);setEntries(u.entries||[]);setDaily(u.daily||[]);setUsageAsOf(u.asOf);setUsageRestricted(!!u.restricted);setGuest(false);}).catch((e:unknown)=>{if(e instanceof Error&&'status' in e&&e.status===401)setGuest(true);else setError(message(e));}).finally(()=>setRefreshing(false)),[]);
  useEffect(()=>{void load();},[load]);
- useEffect(()=>{if(teamOnly||!summary||returnChecked.current)return;returnChecked.current=true;const id=new URL(location.href).searchParams.get('billingOrder');if(id){void api<Order>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true').then(o=>{setTab('history');setNotice(o.status==='fulfilled'?'Paiement confirmé. Vos droits sont disponibles.':'Paiement enregistré : '+(statuses[o.status]||'En cours de traitement')+'.');void load();onChange?.();}).catch(e=>setError(message(e)));}},[summary,load,onChange,teamOnly]);
+ useEffect(()=>{if(teamOnly||!summary||returnChecked.current)return;returnChecked.current=true;const id=new URL(location.href).searchParams.get('billingOrder');if(!id)return;
+  // Return from the payment page: verification is polled with backoff for
+  // up to 5 minutes (the provider confirmation often lands seconds after
+  // the redirect) instead of a single check that can miss it. Server-side
+  // payment flow is unchanged; this only re-reads the order status.
+  let disposed=false;const startedAt=Date.now();
+  const poll=async(attempt:number):Promise<void>=>{
+   try{
+    const o=await api<Order>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true');
+    if(disposed)return;
+    setTab('history');
+    if(o.status==='fulfilled'){setNotice('Paiement confirmé. Vos droits sont disponibles.');void load();onChange?.();return;}
+    if(paymentPollDone(o.status)){setNotice('Paiement enregistré : '+(statuses[o.status]||o.status)+'.');void load();onChange?.();return;}
+    if(pollingExpired(startedAt,Date.now(),PAYMENT_POLL_MAX_MS)){setNotice('Paiement en cours de confirmation. Actualisez dans quelques minutes ou vérifiez-le depuis l’historique.');void load();return;}
+    setNotice('Confirmation du paiement en cours…');
+    await new Promise(resolve=>setTimeout(resolve,pollDelay(attempt,{base:2000,max:15000})));
+    if(!disposed)await poll(attempt+1);
+   }catch(e){
+    if(disposed)return;
+    if(pollingExpired(startedAt,Date.now(),PAYMENT_POLL_MAX_MS)){setError(message(e));return;}
+    await new Promise(resolve=>setTimeout(resolve,pollDelay(attempt,{base:2000,max:15000})));
+    if(!disposed)await poll(attempt+1);
+   }
+  };
+  void poll(0);
+  return ()=>{disposed=true;};
+ },[summary,load,onChange,teamOnly]);
  const act=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e:unknown){setError(message(e));}finally{setBusy(false);}};
  const choose=(input:Record<string,unknown>)=>void act(async()=>{if(guest){location.assign(new URL(signInHref,location.origin).href);return;}const result=await startCheckout(input,catalog?.checkoutMode);if(result.step==='redirect'){location.assign(result.url);return;}if(result.step==='order'){setTab('history');setNotice(statuses[result.order.status]||'En cours de traitement');await load();return;}key.current=result.idempotencyKey;setQuote(result.quote as unknown as Quote);});
  const pay=()=>void act(async()=>{if(!quote)return;const result=orderResult(await payQuote(quote.id,key.current));if(result.step==='redirect')location.assign(result.url);else if(result.step==='order'){setNotice(statuses[result.order.status]||'En cours de traitement');setQuote(undefined);await load();}});
@@ -49,7 +76,7 @@ function BillingPanelContent({onSignIn,onChange,embedded=false,initialTab,onTeam
   const verifyOrder=(id:string)=>void act(async()=>{const result=await api<{status:string}>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true');setNotice(statuses[result.status]||'En cours de traitement');await load();onChange?.();});
   const submitRefund=(id:string)=>void act(async()=>{await api('/api/billing/refund-requests',post({orderId:id,reason}));setRefund('');setReason('');setNotice('Demande enregistrée. Les crédits concernés sont protégés pendant son examen.');await load();});
  const sub=summary?.subscription,owner=embedded?org?.role==='owner':!org||org.role==='owner';
- const priceLabel=catalog?.checkoutMode==='hosted'?'prix de la commande':catalog?.tax?.configured&&catalog.tax.mode==='exclusive'?'hors taxes':catalog?.tax?.configured&&catalog.tax.mode==='inclusive'?'taxes incluses':'taxes calculées avant paiement';
+ const priceLabel=catalog?.checkoutMode==='hosted'?'TTC — prix total de la commande':catalog?.tax?.configured&&catalog.tax.mode==='exclusive'?'HT — total TTC affiché au récapitulatif avant paiement':catalog?.tax?.configured&&catalog.tax.mode==='inclusive'?'TTC (taxes incluses)':'TTC — total affiché avant paiement';
  const headings:Record<string,{title:string;description:string}>={offers:{title:'De l’idée au résultat.',description:'Un forfait pour avancer. Des crédits pour créer.'},topup:{title:'Recharger',description:'Ajoutez des crédits quand votre solde ne suffit plus.'},wallet:{title:'Mes crédits',description:'Votre solde et votre consommation sur la période en cours.'},history:{title:'Paiements',description:'Votre forfait en cours, vos moyens de paiement et vos reçus.'},team:{title:'Mon équipe',description:'Gérez les accès, les espaces et les plafonds de crédits de votre organisation.'}};
  const heading=headings[tab]||headings.offers;
  const reload=()=>{setRefreshing(true);setError('');void load();};
@@ -113,7 +140,7 @@ function CompactOffers({catalog,priceLabel,currentPlan,busy,owner,guest,signInHr
    </div>
   </div>
   {!annualAvailable&&<p id={`${carouselId}-annual-note`} className={styles.compactNote}>Les forfaits annuels sont actuellement indisponibles.</p>}
-  {annual&&<p className={styles.compactNote}>2 mensualités offertes · paiement annuel unique. Les crédits sont renouvelés chaque mois et expirent à la fin de chaque mois d’abonnement.</p>}
+  {annual&&<p className={styles.compactNote}>2 mensualités offertes · paiement annuel unique. Les crédits sont renouvelés à chaque mois d’abonnement (12 allocations) et expirent à la fin de chaque mois d’abonnement. Le forfait 30 jours donne ses crédits pour 30 jours.</p>}
   {guest&&<Guest href={signInHref} onSignIn={onSignIn}/>}
   <div ref={carouselRef} id={carouselId} className={styles.compactPlans} role="region" aria-label="Forfaits disponibles" aria-roledescription="carrousel" tabIndex={0} onKeyDown={event=>{
    if(event.target!==event.currentTarget)return;
@@ -145,7 +172,7 @@ function CompactRecharge({catalog,priceLabel,quantity,setQuantity,available,busy
   <div className={styles.compactSummary}><span>Montant avant récapitulatif</span><strong>{pack?money(pack.amount):'Choisissez un pack'}</strong></div>
   <button type="submit" className={'button primary '+styles.fullButton} disabled={busy||!owner||!valid||!catalog.readiness.enabled}>{busy?'Préparation…':'Vérifier le récapitulatif'}<ArrowUpRight size={15}/></button>
   {!owner&&<p className={styles.compactNote}>Seul le propriétaire peut créer une commande de paiement.</p>}
-  <p className={styles.compactNote}>Les taxes et le total final seront présentés avant votre accord. Les moyens de paiement disponibles seront affichés au règlement.</p>
+  <p className={styles.compactNote}>Le total TTC final sera présenté avant votre accord, sans frais ajouté après. Les moyens de paiement disponibles seront affichés au règlement.</p>
   <p className={styles.compactNote}>Les recharges n’expirent pas pendant la vie du service. Elles ne prolongent pas votre abonnement.</p>
  </form>;
 }
