@@ -18,4 +18,31 @@ await check('a disabled or unfunded media account adds no network or storage rea
 await check('one bounded packed binding preserves readiness, prices and the separately stored credential',async()=>{const api=await fresh(),base=env(),bindings={FAL_KEY:base.FAL_KEY,BUCKET:base.BUCKET,FAL_CONFIG_JSON:JSON.stringify({version:1,enabled:true,accountStatus:'ready',catalog:[model],pricingPolicy:policy})};assert.equal((await api.ensureFalRates(bindings,now)).status,'available');const result=api.falRateEnvironment(bindings,now);assert.equal(result.FAL_GENERATION_ENABLED,'true');assert.equal(JSON.parse(result.FAL_CATALOG_JSON)[0].id,id);assert.equal(result.FAL_KEY,base.FAL_KEY);assert.ok(!bindings.FAL_CONFIG_JSON.includes(base.FAL_KEY));});
 await check('packed funding closure and malformed configurations cannot fall back to looser legacy values',async()=>{const api=await fresh(),before=calls.length;for(const raw of [JSON.stringify({version:1,enabled:true,accountStatus:'needs_funding',catalog:[model],pricingPolicy:policy}),'{broken',JSON.stringify({version:2,enabled:true}),42,'x'.repeat(32001)]){const bindings={...env(),FAL_GENERATION_ENABLED:'true',FAL_CONFIG_JSON:raw};assert.equal((await api.ensureFalRates(bindings,now)).status,'disabled');const result=api.falRateEnvironment(bindings,now);assert.equal(result.FAL_GENERATION_ENABLED,'false');assert.equal(result.FAL_CATALOG_JSON,'[]');}assert.equal(calls.length,before);});
 await check('unconfigured installations keep the legacy catalog and never contact Fal',async()=>{const api=await fresh(),bindings={FAL_CATALOG_JSON:'[]'},before=calls.length;assert.equal((await api.ensureFalRates(bindings,now)).status,'disabled');assert.equal(api.falRateEnvironment(bindings),bindings);assert.equal(calls.length,before);});
+await check('per-image billing accepts any image model with one bounded image and input; seconds billing generalizes beyond the legacy engine',async()=>{
+ const api=await fresh();
+ const imageSchema={type:'object',additionalProperties:false,required:['prompt'],properties:{prompt:{type:'string',maxLength:1000},num_images:{type:'integer',minimum:1,maximum:1}}};
+ api.assertFalInputBounds({id:'openai/gpt-image-2.5',unit:'images',maxUnits:1},imageSchema);
+ api.assertFalInputBounds({id:'openai/gpt-image-2.5',unit:'images',maxUnits:3},{type:'object',additionalProperties:false,required:['image_urls'],properties:{image_urls:{type:'array',minItems:1,maxItems:4,items:{type:'string',maxLength:2048}}}});
+ for(const p of [
+  {id:'openai/gpt-image-2.5',unit:'images',maxUnits:1,schema:{...imageSchema,properties:{...imageSchema.properties,num_images:{type:'integer',minimum:1,maximum:2}}}},
+  {id:'openai/gpt-image-2.5',unit:'images',maxUnits:1,schema:{type:'object',additionalProperties:false,required:[],properties:{}}},
+  {id:'openai/gpt-image-2.5',unit:'images',maxUnits:1,schema:{...imageSchema,properties:{...imageSchema.properties,prompt:{type:'string',maxLength:5001}}}},
+ ]){let thrown=false;try{api.assertFalInputBounds(p,p.schema);}catch(e){thrown=e.message==='fal_quantity_unbounded';}assert.ok(thrown,'images negative case: '+JSON.stringify(p.schema?.properties?.num_images||p.schema?.properties?.prompt||'no input'));}
+ const duration=(type,extra={})=>({type,...extra});
+ api.assertFalInputBounds({id:'bytedance/seedance/v1/pro',unit:'seconds',maxUnits:10},{type:'object',additionalProperties:false,required:['prompt','duration'],properties:{prompt:{type:'string',maxLength:2000},duration:duration('string',{enum:['5','10']})}});
+ api.assertFalInputBounds({id:'kling/v2',unit:'seconds',maxUnits:15},{type:'object',additionalProperties:false,required:['prompt','duration'],properties:{prompt:{type:'string',maxLength:2000},duration:duration('number',{maximum:15})}});
+ api.assertFalInputBounds({id:'minimax/h3-max-turbo/text-to-video',unit:'seconds',maxUnits:6},{type:'object',additionalProperties:false,required:['prompt','duration','resolution','prompt_expansion_mode'],properties:{prompt:{type:'string',maxLength:2000},duration:duration('number',{maximum:5}),resolution:{type:'string',enum:['480P']},prompt_expansion_mode:{type:'boolean'}}});
+ for(const p of [
+  {id:'x/video',unit:'seconds',maxUnits:6,schema:{type:'object',additionalProperties:false,required:['prompt','duration'],properties:{prompt:{type:'string',maxLength:2000},duration:duration('number',{maximum:30})}}},
+  {id:'x/video',unit:'seconds',maxUnits:4,schema:{type:'object',additionalProperties:false,required:['prompt','duration'],properties:{prompt:{type:'string',maxLength:2000},duration:duration('string',{enum:['5','10']})}}},
+  {id:'x/video',unit:'seconds',maxUnits:6,schema:{type:'object',additionalProperties:false,required:['prompt','duration','resolution'],properties:{prompt:{type:'string',maxLength:2000},duration:duration('number',{maximum:5}),resolution:{type:'string'}}}},
+ ]){let thrown=false;try{api.assertFalInputBounds(p,p.schema);}catch(e){thrown=e.message==='fal_quantity_unbounded';}assert.ok(thrown,'seconds negative case: '+JSON.stringify(p.schema.properties.duration||p.schema.properties.resolution));}
+});
+await check('per-image and per-second quotes price and pack like any other billing unit',async()=>{
+ const api=await fresh(),fx={usdXaf:587,fxSource:'https://www.beac.int/',fxValueDate:'2026-10-28'};
+ const policy={version:1,items:[{id:'openai/gpt-image-2.5',unit:'images',maxUnits:1},{id:'bytedance/seedance/v1/pro',unit:'seconds',maxUnits:10}]};
+ const quotes=api.priceFalCatalog(policy,[{endpoint_id:'openai/gpt-image-2.5',unit_price:0.03,unit:'images',currency:'USD'},{endpoint_id:'bytedance/seedance/v1/pro',unit_price:0.05,unit:'seconds',currency:'USD'}],fx,now);
+ assert.equal(quotes.length,2);assert.equal(quotes[0].unit,'images');assert.equal(quotes[1].unit,'seconds');
+ assert.ok(quotes[0].credits<=1000&&quotes[0].credits>=1&&quotes[1].credits<=1000&&quotes[1].credits>=1);
+});
 console.log(`${checks} Fal pricing checks passed. Sources simulated; inference calls: 0.`);

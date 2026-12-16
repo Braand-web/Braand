@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {parseBEACReference} from './model-rate-sources.mjs';
 import {FX_SOURCES,fxReference} from './fx-fallback.mjs';
 type Bindings=Record<string,unknown>&{BUCKET?:R2Bucket};
-const item=z.object({id:z.string().regex(/^[a-zA-Z0-9/._-]{1,180}$/),unit:z.enum(['megapixels','seconds','1000 characters']),maxUnits:z.number().finite().positive().max(10000)}).strict();
+const item=z.object({id:z.string().regex(/^[a-zA-Z0-9/._-]{1,180}$/),unit:z.enum(['megapixels','images','seconds','1000 characters']),maxUnits:z.number().finite().positive().max(10000)}).strict();
 const policySchema=z.object({version:z.literal(1),items:z.array(item).min(1).max(12)}).strict();
 type Policy=z.infer<typeof policySchema>;
 type CatalogItem=Record<string,unknown>&{id:string};
@@ -41,9 +41,21 @@ export function assertFalInputBounds(p:z.infer<typeof item>,raw:unknown){
         requireKeys('num_images','image_size','num_inference_steps');
         const sizes:Record<string,number>={square:512*512,square_hd:1024*1024,portrait_4_3:768*1024,portrait_16_9:576*1024,landscape_4_3:1024*768,landscape_16_9:1024*576},names=r.image_size.enum;
         if(p.id!=='fal-ai/flux/schnell'||r.num_images.type!=='integer'||r.num_images.maximum!==1||r.num_inference_steps.type!=='integer'||!Number.isSafeInteger(r.num_inference_steps.maximum)||Number(r.num_inference_steps.maximum)<1||Number(r.num_inference_steps.maximum)>4||!Array.isArray(names)||!names.length||names.some(n=>typeof n!=='string'||!sizes[n])||p.maxUnits<Math.ceil(Math.max(...names.map(n=>sizes[String(n)]))/1e6))throw Error('fal_quantity_unbounded');
+    }else if(p.unit==='images'){
+        // Per-image billing: the call must stay at one image and keep a
+        // bounded prompt or reference input, whatever the model.
+        if(r.num_images&&(r.num_images.type!=='integer'||r.num_images.minimum!==1||r.num_images.maximum!==1))throw Error('fal_quantity_unbounded');
+        if(!r.prompt&&!r.image_url&&!r.image_urls)throw Error('fal_quantity_unbounded');
+        if(r.prompt&&(r.prompt.type!=='string'||!Number.isSafeInteger(Number(r.prompt.maxLength))||Number(r.prompt.maxLength)<1||Number(r.prompt.maxLength)>5000))throw Error('fal_quantity_unbounded');
+        if(p.maxUnits<1)throw Error('fal_quantity_unbounded');
     }else if(p.unit==='seconds'){
-        requireKeys('duration','resolution','prompt_expansion_mode');
-        if(p.id!=='minimax/h3-max-turbo/text-to-video'||!['number','integer'].includes(String(r.duration.type))||!Number.isFinite(r.duration.maximum)||Number(r.duration.maximum)>15||!enumeration('resolution',['480P'])||!enumeration('prompt_expansion_mode',['disabled'])||p.maxUnits<Math.ceil(Number(r.duration.maximum)+0.7))throw Error('fal_quantity_unbounded');
+        // Any seconds-billed model, as long as the duration stays bounded,
+        // short and covered by the quoted ceiling.
+        requireKeys('duration');
+        const enumMax=Array.isArray(r.duration.enum)?Math.max(...r.duration.enum.map(v=>Number(v))):Number(r.duration.maximum);
+        if(!['number','integer'].includes(String(r.duration.type))&&!Array.isArray(r.duration.enum)||!Number.isFinite(enumMax)||enumMax<=0||enumMax>15||p.maxUnits<Math.ceil(enumMax))throw Error('fal_quantity_unbounded');
+        if(r.duration.type==='string'&&!(Array.isArray(r.duration.enum)&&r.duration.enum.length))throw Error('fal_quantity_unbounded');
+        if(r.resolution&&!(Array.isArray(r.resolution.enum)&&r.resolution.enum.length))throw Error('fal_quantity_unbounded');
     }else if(p.unit==='1000 characters'){
         requireKeys('text');if(r.text.type!=='string'||!Number.isSafeInteger(r.text.maxLength)||Number(r.text.maxLength)<1||Number(r.text.maxLength)>5000||p.maxUnits<Math.ceil(Number(r.text.maxLength)/1000))throw Error('fal_quantity_unbounded');
     }else throw Error('fal_price_unit_unsupported');

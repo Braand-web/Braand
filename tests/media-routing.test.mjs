@@ -39,3 +39,8 @@ test('Reference media arrays require bounded counts and primitive item schemas',
  const reference=item('google/nano-banana-2.1/edit',{inputSchema:bounded});
  for(const url of ['https://127.0.0.1/private.png','http://example.com/a.png','https://user:secret@example.com/a.png'])assert.throws(()=>chooseMediaRoute([reference],'image_edit',{image_urls:[url]},6,now));
 });
+test('Speech tasks route to audio-kind models and never to image or video models',()=>{
+ const voice=item('elevenlabs/tts/eleven-v4',{kind:'audio',inputSchema:{type:'object',additionalProperties:false,required:['text'],properties:{text:{type:'string',maxLength:2000}}}});
+ assert.equal(chooseMediaRoute([voice],'audio_speech',{text:'Bonjour le monde'},10,now).id,voice.id);
+ assert.throws(()=>chooseMediaRoute([item('google/nano-banana-2.1')],'audio_speech',{text:'Bonjour'}),e=>e.code==='media_route_unavailable');
+});

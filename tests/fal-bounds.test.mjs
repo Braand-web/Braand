@@ -23,3 +23,17 @@ test('bounded ceiling grows with the expensive options, duration included', () =
   assert.ok(uhdAudio.maxUnits>hd.maxUnits,'4K+audio ceiling above 1080p');
   assert.ok(uhdAudio.limits.seconds===uhdAudio.maxUnits);
 });
+// B-10: audio (speech) models bill per 1000 spoken characters and stay
+// bounded only through a capped text field.
+test('audio models bound by spoken characters and stay closed without a text field', () => {
+  const audioSpec=properties=>({paths:{'/m':{post:{requestBody:{content:{'application/json':{schema:{type:'object',required:['text'],properties:{text:{type:'string',maxLength:2000},...properties}}}}}}}}});
+  const voice=boundedModel({id:'elevenlabs/tts/eleven-v4',name:'Eleven v4',kind:'audio',tasks:['audio_speech']},audioSpec({})).model;
+  assert.equal(voice.unit,'1000 characters');
+  assert.equal(voice.maxUnits,2);
+  assert.equal(voice.limits.characters,2000);
+  assert.deepEqual(voice.inputSchema.required,['text']);
+  const capped=boundedModel({id:'x/tts',name:'X',kind:'audio',tasks:['audio_speech']},audioSpec({text:{type:'string',maxLength:25000}})).model;
+  assert.ok(capped.maxUnits<=10000,'character ceiling capped');
+  const promptOnly={paths:{'/m':{post:{requestBody:{content:{'application/json':{schema:{type:'object',required:['prompt'],properties:{prompt:{type:'string'},music_prompt:{type:'string'}}}}}}}}}};
+  assert.equal(boundedModel({id:'x/music',name:'X',kind:'audio',tasks:['audio_music']},promptOnly).skip,'facturation audio non bornée : aucun champ texte');
+});
