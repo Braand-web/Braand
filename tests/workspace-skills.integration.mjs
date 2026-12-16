@@ -20,7 +20,7 @@ export async function updateResource(tenant,id,version,patch){const r=S.resource
 export function db(){return {prepare(sql){let args=[];const q={bind(...a){args=a;return q;},async first(){
  if(sql.includes('owner_id'))return {owner_id:S.owner};
  if(sql.includes('FROM files'))return S.files.has(args[0])&&args[1]==='ws-1'?{id:args[0]}:null;return null;},
- async all(){if(sql.includes("kind='skill'"))return {results:[...S.resources.values()].filter(r=>r.workspace_id===args[0]&&r.kind==='skill'&&['ready','candidate'].includes(r.status)).reverse().map(r=>({id:r.id,title:r.title,status:r.status,data:JSON.stringify(r.data)}))};return {results:[]};}};return q;}};}
+ async all(){if(sql.includes("kind='skill'"))return {results:[...S.resources.values()].filter(r=>r.workspace_id===args[0]&&r.kind==='skill'&&r.status==='ready').reverse().map(r=>({id:r.id,title:r.title,status:r.status,data:JSON.stringify(r.data)}))};return {results:[]};}};return q;}};}
 `;
 await build({entryPoints:[path.join(root,'lib/workspace-skills.ts')],outfile:out,bundle:true,platform:'node',format:'esm',logLevel:'error',external:['zod'],plugins:[{name:'stub',setup(b){b.onResolve({filter:/^\.\/server$/},()=>({path:'server',namespace:'stub'}));b.onLoad({filter:/.*/,namespace:'stub'},()=>({contents:serverStub,loader:'js',resolveDir:root}));}}]});
 const skills=await import(pathToFileURL(out).href);
@@ -28,9 +28,13 @@ const skills=await import(pathToFileURL(out).href);
 const base={title:'Faire un devis',whenToUse:'Quand on me demande un devis client',objective:'Produire un devis clair',steps:['Reprendre le nom du client','Lister les prestations','Ajouter la TVA'],source:'Expliqué par l’utilisateur dans la discussion'};
 const results=[];const check=async(name,fn)=>{await fn();results.push(name);console.log('PASS',name);};
 
-await check('a taught method is active at once and personal to its author',async()=>{
- const skill=await skills.teachSkill('ws-1','alice',base);
- assert.equal(skill.status,'ready');assert.equal(skill.data.visibility,'personal');assert.equal(skill.data.ownerId,'alice');assert.equal(skill.data.origin,'taught');
+await check('a taught method stays proposed until visible confirmation, personal to its author',async()=>{
+ const proposed=await skills.teachSkill('ws-1','alice',base);
+ assert.equal(proposed.status,'proposed','teach_skill never activates immediately');
+ assert.equal(proposed.data.visibility,'personal');assert.equal(proposed.data.ownerId,'alice');assert.equal(proposed.data.origin,'taught');
+ assert.equal(await skills.skillIndexContext('ws-1','alice'),'','A proposed method is not offered to the model');
+ const skill=await skills.setSkillState('ws-1','alice',{id:proposed.id,version:proposed.version,active:true});
+ assert.equal(skill.status,'ready');assert.match(JSON.stringify(skill.data.changeLog),/Confirmée et activée/);
  assert.match(await skills.skillIndexContext('ws-1','alice'),/Faire un devis/);
  assert.equal(await skills.skillIndexContext('ws-1','bob'),'','A teammate does not see a personal method');
  assert.equal(await skills.skillIndexContext('ws-2','alice'),'','Never visible from another workspace');

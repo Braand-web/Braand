@@ -45,13 +45,15 @@ async function editableSkill(tenant:string,userId:string,id:string){
  return {current,data,canManage};
 }
 
-/** Save a method the user taught. Active at once (it is the user's own workspace). */
+/** Save a method the user taught as `proposed`: it only becomes active
+ * after the user's visible confirmation on the skill card (setSkillState
+ * active:true), so an injected or misheard method never applies itself. */
 export async function teachSkill(tenant:string,userId:string,raw:unknown){
  const input=z.object({visibility:z.enum(['personal','team']).default('personal')}).passthrough().parse(raw),{visibility,...rest}=input;
  const fields=skillFields.parse(rest);
  if(forbidden(fields))throw new AppError('Une compétence ne peut pas contenir de mot de passe, code ou clé. Retirez-le : Braand utilisera la saisie sécurisée au moment voulu.',400,'skill_secret_refused');
  await referencesBelong(tenant,fields);
- return createResource(tenant,'skill',fields.title,{...fields,ownerId:userId,visibility,scope:'private',evaluation:'taught_by_user',origin:'taught',history:[],changeLog:[{at:Date.now(),by:'user',reason:'Méthode enseignée'}]},'ready');
+ return createResource(tenant,'skill',fields.title,{...fields,ownerId:userId,visibility,scope:'private',evaluation:'taught_by_user',origin:'taught',history:[],changeLog:[{at:Date.now(),by:'user',reason:'Méthode enseignée, en attente de confirmation'}]},'proposed');
 }
 
 /**
@@ -70,7 +72,7 @@ export async function reviseSkill(tenant:string,userId:string,raw:unknown){
  if(forbidden(next))throw new AppError('Une compétence ne peut pas contenir de mot de passe, code ou clé.',400,'skill_secret_refused');
  await referencesBelong(tenant,next);
  const now=Date.now();
- return updateResource(tenant,p.id,p.version,{title:next.title,status:current.status==='disabled'?'disabled':'ready',data:{...next,ownerId,visibility,scope,evaluation,origin,
+ return updateResource(tenant,p.id,p.version,{title:next.title,status:current.status,data:{...next,ownerId,visibility,scope,evaluation,origin,
   history:[...history,{version:current.version,at:now,by:p.by,reason:p.reason,data:previous}].slice(-5),
   changeLog:[...changeLog,{at:now,by:p.by==='braand'?'Amélioration Braand':'Utilisateur',reason:p.reason}].slice(-20)}});
 }
@@ -93,12 +95,12 @@ export async function setSkillState(tenant:string,userId:string,raw:unknown){
  if(!canManage)throw new AppError('Seul l’auteur ou le propriétaire de l’espace peut changer cette méthode.',403,'skill_not_owner');
  if(current.version!==p.version)throw new AppError('Cette méthode a changé entre-temps.',409,'stale_version');
  const visibility=p.visibility??data.visibility??'team';
- return updateResource(tenant,p.id,p.version,{status:p.active===undefined?current.status:p.active?'ready':'disabled',data:{...data,visibility,ownerId:data.ownerId??userId,changeLog:[...(data.changeLog||[]),{at:Date.now(),by:'Utilisateur',reason:p.active===false?'Désactivée':p.active?'Réactivée':visibility==='team'?'Partagée avec l’équipe':'Rendue personnelle'}].slice(-20)}});
+ return updateResource(tenant,p.id,p.version,{status:p.active===undefined?current.status:p.active?'ready':'disabled',data:{...data,visibility,ownerId:data.ownerId??userId,changeLog:[...(data.changeLog||[]),{at:Date.now(),by:'Utilisateur',reason:p.active===false?'Désactivée':p.active?(current.status==='proposed'?'Confirmée et activée':'Réactivée'):visibility==='team'?'Partagée avec l’équipe':'Rendue personnelle'}].slice(-20)}});
 }
 
 /** Compact index for the system context: team skills + the current user's personal ones. */
 export async function skillIndexContext(tenant:string,userId:string){
- const rows=await db().prepare("SELECT id,title,data,status FROM resources WHERE workspace_id=? AND kind='skill' AND status IN ('ready','candidate') ORDER BY updated_at DESC LIMIT 80").bind(tenant).all<{id:string;title:string;data:string;status:string}>();
+ const rows=await db().prepare("SELECT id,title,data,status FROM resources WHERE workspace_id=? AND kind='skill' AND status='ready' ORDER BY updated_at DESC LIMIT 80").bind(tenant).all<{id:string;title:string;data:string;status:string}>();
  const items:string[]=[];
  for(const row of rows.results){let data:Record<string,unknown>={};try{data=JSON.parse(row.data||'{}');}catch{continue;}
   if(skillHiddenFrom(data,userId))continue;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createSkillSession,searchSkills,readSkill,skillDiscoveryContext,publicSkillResult,reviewedSkillMetadata} from '../lib/skills/registry.ts';
+import {createSkillSession,searchSkills,readSkill,skillDiscoveryContext,publicSkillResult,reviewedSkillMetadata,skillCatalogMetadata} from '../lib/skills/registry.ts';
 import {reviewedSkillCatalogSchema} from '../lib/skill-metadata.ts';
 import {SKILL_POLICY} from '../lib/skills/policy.mjs';
 
@@ -93,11 +93,11 @@ test('adapted methods support model-led multilingual selection and progressive r
 
 test('settings metadata matches the reviewed registry and rejects private prose or extra executable fields',()=>{
  const skills=reviewedSkillMetadata();const dto=reviewedSkillCatalogSchema.parse({skills});
- assert.equal(dto.skills.length,501);assert.equal(new Set(dto.skills.map(skill=>skill.id)).size,501);
+ assert.equal(dto.skills.length,51);assert.ok(dto.skills.every(skill=>skill.reviewed===true),'only reviewed skills are labelled reviewed');assert.equal(skillCatalogMetadata().length,501);assert.equal(new Set(skillCatalogMetadata().map(skill=>skill.id)).size,501);
  assert.equal(reviewedSkillCatalogSchema.safeParse({skills:[{...skills[0],content:'private instructions'}]}).success,false);
  assert.equal(reviewedSkillCatalogSchema.safeParse({skills:[{...skills[0],tools:['shell']}]}).success,false);
  assert.equal(reviewedSkillCatalogSchema.safeParse({skills:[{...skills[0],id:'../unreviewed'}]}).success,false);
- assert.ok(dto.skills.every(skill=>Object.keys(skill).sort().join(',')==='capability,category,description,id,title,version'));
+ assert.ok(dto.skills.every(skill=>Object.keys(skill).sort().join(',')==='capability,category,description,id,license,modelInvocation,origin,reviewed,title,version'));
 });
 
 test('growth pack adds focused sales and retention methods without a second router or assumed tools',async()=>{
@@ -139,9 +139,9 @@ test('video methods expose reviewed references and templates, with no executable
 test('community skills are pinned, hash-verified, searchable and summarised instead of listed in every prompt',async()=>{
  const {spawnSync}=await import('node:child_process');
  const verified=spawnSync(process.execPath,['scripts/import-community-skills.mjs','--verify'],{encoding:'utf8'});assert.equal(verified.status,0,verified.stderr);assert.match(verified.stdout,/Verified 122 community skills/);
- const community=reviewedSkillMetadata().filter(skill=>['motion-design','gsap-timeline','systematic-debugging','brainstorming','grill-me','hyperframes','image-to-ui','design-mobile-apps','ai-video-generation','find-skills'].includes(skill.id));
+ const community=skillCatalogMetadata().filter(skill=>['motion-design','gsap-timeline','systematic-debugging','brainstorming','grill-me','hyperframes','image-to-ui','design-mobile-apps','ai-video-generation','find-skills'].includes(skill.id));
  assert.equal(community.length,10);
- const discovery=skillDiscoveryContext();assert.match(discovery,/Méthodes communautaires importées, non revues une à une \(122/);assert.ok(!discovery.includes('gsap-timeline ['));assert.match(discovery,/Bibliothèque Delio importée et non revue une à une \(202/);assert.ok(!discovery.includes('delio-tdd ['));assert.ok(discovery.length<24000);
+ const discovery=skillDiscoveryContext();assert.match(discovery,/Méthodes communautaires importées, non revues une à une \(122/);assert.ok(!discovery.includes('gsap-timeline ['));assert.match(discovery,/Bibliothèque Delio importée et non revue une à une \(178/);assert.ok(!discovery.includes('delio-tdd ['));assert.ok(discovery.length<24000);
  const found=searchSkills({query:'GSAP timeline easing'});assert.ok(found.skills.some(skill=>skill.id.startsWith('gsap')));
  const motion=searchSkills({query:'motion design animation principles'});assert.ok(motion.skills.some(skill=>/motion/.test(skill.id)));
  const session=createSkillSession(),read=await readSkill({id:'systematic-debugging'},session);assert.match(read.content,/debug/i);assert.equal(read.provenance.origin,'https://github.com/obra/superpowers');assert.equal(read.provenance.license,'MIT');
@@ -151,9 +151,9 @@ test('the imported Delio library is searchable and readable without granting too
  const found=searchSkills({query:'jank CSS animation layout thrashing'});assert.ok(found.skills.some(skill=>skill.id==='60fps-animation'));
  const session=createSkillSession();const entry=await readSkill({id:'60fps-animation'},session);
  assert.equal(entry.provenance.origin,'Delio skills library');assert.equal(entry.provenance.license,'Delio-provided');assert.ok(entry.content.startsWith('---\nname: 60fps-animation\n'));
- assert.ok(reviewedSkillMetadata().some(skill=>skill.id==='delio-tdd'));
+ assert.ok(skillCatalogMetadata().some(skill=>skill.id==='delio-tdd'&&skill.reviewed===false&&skill.origin==='imported-unreviewed'));assert.equal(reviewedSkillMetadata().some(skill=>skill.id==='delio-tdd'),false);
  const renamed=await readSkill({id:'delio-tdd'},createSkillSession());assert.ok(renamed.content.startsWith('---\nname: delio-tdd\n'));
- assert.equal(reviewedSkillMetadata().length,501);
+ assert.equal(skillCatalogMetadata().length,501);assert.equal(skillCatalogMetadata().filter(skill=>skill.origin==='imported-unreviewed').length,202);
 });
 
 test('Braand adds its own campaign, motion, editing and orchestration methods and lists them in discovery',async()=>{
@@ -173,4 +173,24 @@ test('The Braand operating method is discoverable, readable with its references,
  assert.equal(method.provenance.origin,'Braand');assert.match(method.content,/Vérifier l'état réel avant d'agir/);assert.match(method.content,/Ne jamais contourner une protection/);
  const playbook=await readSkill({id:'braand-operating-method',reference:'references/creative-production.md'},session);assert.match(playbook.content,/1640 × 624/);
  const pipeline=await readSkill({id:'braand-media-pipeline'},createSkillSession());assert.match(pipeline.content,/un seul `plan_media`/);assert.match(pipeline.content,/enable_media_model/);
+});
+
+test('B-10: disable-model-invocation skills never trigger, placeholders scan is clean',async()=>{
+ const disabled=skillCatalogMetadata().filter(skill=>skill.modelInvocation===false);
+ assert.ok(disabled.length>=24,'at least the 24 Delio disabled skills are flagged');
+ assert.equal(disabled.filter(skill=>skill.origin==='imported-unreviewed').length,24);
+ const discovery=skillDiscoveryContext();
+ for(const skill of disabled){
+  assert.equal(searchSkills({query:skill.id,semanticIds:[skill.id]}).skills.some(found=>found.id===skill.id),false,skill.id+' must not be searchable');
+  assert.ok(!discovery.split('\n').some(line=>line.startsWith(skill.id+' [')||line.includes(': '+skill.id+',')||line.includes(', '+skill.id+',')||line.endsWith(', '+skill.id)),skill.id+' must not be listed in discovery context');
+  await assert.rejects(()=>readSkill({id:skill.id},createSkillSession()),error=>error.code==='skill_not_found',skill.id+' must not be readable by the model');
+ }
+ // Placeholder scan over the imported Delio SKILL.md files: unresolved
+ // fill-in tokens only (template greetings and anti-lorem rules excluded).
+ const {readdirSync,readFileSync}=await import('node:fs');
+ const patterns=[/\{\{\s*[A-Z][A-Z0-9_ ]+\}\}/,/\[INSERT[^\]]*\]/i,/\[TODO[^\]]*\]/i,/\[your[-_ ][a-z-]+\]/i];
+ let scanned=0;const hits=[];
+ const walk=dir=>{for(const entry of readdirSync(dir,{withFileTypes:true})){const full=dir+'/'+entry.name;if(entry.isDirectory())walk(full);else if(entry.name==='SKILL.md'){scanned++;for(const line of readFileSync(full,'utf8').split('\n')){if(/no lorem ipsum/i.test(line))continue;if(/lorem ipsum/i.test(line)||patterns.some(pattern=>pattern.test(line)))hits.push(full+': '+line.trim().slice(0,80));}}}};
+ walk(new URL('../skills/delio',import.meta.url).pathname);
+ assert.equal(scanned,202);assert.deepEqual(hits,[]);
 });
