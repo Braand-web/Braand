@@ -101,10 +101,10 @@ export async function expireLots(org:string,now=Date.now()){
 }
 export async function claimFree(who:BillingIdentity){
  requireBilling(who);
- const daily=Math.floor(Number(config().FREE_DAILY_CREDITS||0)*100);if(daily<WELCOME_UNITS)throw new AppError('La découverte gratuite est actuellement indisponible.',409);
+ const daily=welcomeDailyCapUnits(config().FREE_DAILY_CREDITS);if(daily!==Infinity&&daily<WELCOME_UNITS)throw new AppError('La découverte gratuite est actuellement indisponible.',409);
  const now=Date.now(),day=new Date(now).toISOString().slice(0,10),id='free:'+who.user.userId;
  await db().batch([
-  s('INSERT OR IGNORE INTO billing_claims SELECT ?,?,?,?,? WHERE (SELECT COALESCE(SUM(units),0) FROM billing_claims WHERE day=?)+?<=?',who.user.userId,who.organization,day,WELCOME_UNITS,now,day,WELCOME_UNITS,daily),
+  ...(daily===Infinity?[s('INSERT OR IGNORE INTO billing_claims SELECT ?,?,?,?,?',who.user.userId,who.organization,day,WELCOME_UNITS,now)]:[s('INSERT OR IGNORE INTO billing_claims SELECT ?,?,?,?,? WHERE (SELECT COALESCE(SUM(units),0) FROM billing_claims WHERE day=?)+?<=?',who.user.userId,who.organization,day,WELCOME_UNITS,now,day,WELCOME_UNITS,daily)]),
   s("INSERT OR IGNORE INTO credit_lots(id,organization_id,source,source_id,granted,balance,starts_at,expires_at,created_at) SELECT ?,organization_id,'free',user_id,units,units,created_at,created_at+?,created_at FROM billing_claims WHERE user_id=? AND organization_id=?",id,WELCOME_TTL,who.user.userId,who.organization)
  ]);
  if(!await s('SELECT id FROM credit_lots WHERE id=? AND organization_id=?',id,who.organization).first())throw new AppError('Le budget de découverte du jour est atteint.',429);

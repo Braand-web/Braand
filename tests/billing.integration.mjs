@@ -20,7 +20,7 @@ const {outlook,billing:b,server:s,organizations:o,workspace,refunds,route,webhoo
 let checks=0;const check=(name,fn)=>Promise.resolve().then(fn).then(()=>{checks++;console.log('PASS '+name);});
 const request=(method='GET',body,space='owner')=>new Request('https://braand.test/api/billing/summary',{method,headers:{'Content-Type':'application/json','x-braand-workspace':space},...(body?{body:JSON.stringify(body)}:{})});
 const who=await s.identity(request());
-await check('Launch gates default closed, free quota defaults zero',async()=>{assert.equal(b.releaseReadiness().enabled,false);await assert.rejects(()=>b.claimFree(who));});
+await check('Launch gates default closed; free credits are unlimited unless a daily cap is set',async()=>{assert.equal(b.releaseReadiness().enabled,false);env.FREE_DAILY_CREDITS='0';await assert.rejects(()=>b.claimFree(who));env.FREE_DAILY_CREDITS=undefined;assert.equal(b.catalog().free.enabled,true);});
 await check('Anonymous catalogue is public; private summary requires identity',async()=>{const old=globalThis.__billingTest.headers;globalThis.__billingTest.headers=new Headers();assert.equal((await route.GET(request(),{params:Promise.resolve({path:['catalog']})})).status,200);assert.equal((await route.GET(request(),{params:Promise.resolve({path:['summary']})})).status,401);globalThis.__billingTest.headers=old;});
 await check('The balance outlook is readable by the workspace and says whether this person can top up',async()=>{
  const response=await route.GET(request(),{params:Promise.resolve({path:['outlook']})});assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');

@@ -80,21 +80,29 @@ try {
  await check('open redirects and host-header poisoning are blocked',async()=>{for(const value of ['//evil.test','https://evil.test','/\\evil.test','/auth/verify'])assert.equal(auth.safeAuthReturn(value),'/');const poisoned=new Request('https://evil.test/auth/sign-in');assert.equal((await auth.handleAuth(poisoned,env,now)).status,403);});
  await check('expired auth metadata is removed, verified accounts are retained',async()=>{await auth.cleanupAuth(env,now+9*86400000);assert.equal(sql.prepare('SELECT COUNT(*) n FROM auth_rate_limits').get().n,0);assert.equal(sql.prepare('SELECT COUNT(*) n FROM auth_users').get().n,1);});
  const register=async(email,at)=>auth.startAccountSession(env,email,at);
- await check('separate welcome grants under the daily cap, floor keeps them when budget var is zero',async()=>{
-  fail=false;env.FREE_DAILY_CREDITS='15';
+ await check('separate welcome grants while the daily budget allows, and none once the day is full',async()=>{
+  fail=false;
   for(const [index,email] of ['second@braand.test','third@braand.test'].entries()){
    const at=now+(10+index)*86400000;
    assert.equal((await register(email,at)).created,true);
    const user=sql.prepare('SELECT id FROM auth_users WHERE email=?').get(email),lots=sql.prepare('SELECT * FROM credit_lots WHERE source_id=?').all(user.id);
    assert.equal(lots.length,1);assert.equal(lots[0].balance,1500);assert.equal(lots[0].expires_at,at+7*86400000);
   }
-  // FREE_DAILY_CREDITS=0 (production today) keeps the promised welcome
-  // grant under the 100-signups/day floor instead of silently removing it.
   env.FREE_DAILY_CREDITS='0';
   assert.equal((await register('closed@braand.test',now+12*86400000)).created,true);
   const closed=sql.prepare('SELECT id FROM auth_users WHERE email=?').get('closed@braand.test');
-  assert.equal(sql.prepare('SELECT COUNT(*) n FROM credit_lots WHERE source_id=?').get(closed.id).n,1);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM credit_lots WHERE source_id=?').get(closed.id).n,0);
+  const fullAt=now+13*86400000,fullDay=new Date(fullAt).toISOString().slice(0,10);
+  sql.exec(`INSERT INTO billing_claims(user_id,organization_id,day,units,created_at) VALUES ('fill-full','fill-org','${fullDay}',1500,${fullAt})`);
+  assert.equal((await register('full@braand.test',fullAt)).created,true);
+  const full=sql.prepare('SELECT id FROM auth_users WHERE email=?').get('full@braand.test');
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM credit_lots WHERE source_id=?').get(full.id).n,0);
+  env.FREE_DAILY_CREDITS=undefined;
+  assert.equal((await register('unlimited@braand.test',fullAt)).created,true);
+  const unlimited=sql.prepare('SELECT id FROM auth_users WHERE email=?').get('unlimited@braand.test');
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM credit_lots WHERE source_id=?').get(unlimited.id).n,1);
   env.FREE_DAILY_CREDITS='15';
+  sql.exec(`DELETE FROM billing_claims WHERE user_id='fill-full'`);
  });
  await check('a failed wallet insertion rolls back account creation and can be retried',async()=>{
   const before=sql.prepare('SELECT COUNT(*) n FROM auth_users').get().n;
