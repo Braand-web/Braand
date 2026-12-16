@@ -45,9 +45,7 @@ import {WorkspaceMenu} from '@/components/workspace-menu';
 import {Repeat2,SquarePen,Code2,Target} from 'lucide-react';
 import {VoiceDictation} from "@/components/voice-dictation";
 import {SignIn} from "@/components/email-sign-in";
-import Landing from "@/components/landing";
 import OnboardingQuickWins from "@/components/onboarding-quick-wins";
-import {isPlainGuestRoute} from "@/lib/guest-landing.mjs";
 import {HelpDialogContent} from "@/components/help-dialog-content";
 
 import {MediaGenerationPreview,GeneratedImage} from "@/components/media-generation-preview";
@@ -579,9 +577,6 @@ export default function Studio(){
  const upgradeTarget=snapshot&&!snapshot.demonstration?nextPlan(snapshot.billing?.subscription?.plan):authRequired?"pro":null;
  const agentOverlays=<>{captureRequest&&<div className="capture-request" role="dialog" aria-label="Braand aimerait voir votre écran"><MonitorUp size={18} aria-hidden="true"/><div><strong>Braand aimerait voir votre écran</strong>{captureRequest.reason&&<p>{captureRequest.reason}</p>}<small>Votre navigateur vous demandera l’autorisation. Une seule image est envoyée, elle reste privée dans votre bibliothèque.</small></div><div className="capture-request-actions"><button type="button" className="button primary small" onClick={()=>void shareScreen()}>Montrer mon écran</button><button type="button" className="button secondary small" onClick={()=>setCaptureRequest(null)}>Non merci</button></div></div>}
 {navBack&&!toast&&<div className="toast nav-toast" role="status"><CheckCircle2 size={17}/><span>Braand a ouvert {navBack.label}</span><button type="button" className="nav-toast-back" onClick={()=>{const back=navBack.href;setNavBack(null);setModal(null);window.history.pushState(null,"",back);window.dispatchEvent(new PopStateEvent("popstate"));}}>Revenir</button><button type="button" className="icon-button" aria-label="Fermer" onClick={()=>setNavBack(null)}><X size={15}/></button></div>}</>;
- // B-02: a visitor on the plain root route gets the landing, not an empty
- // chat. Deep links (sign-in, pricing, settings, invite…) keep the studio.
- if(authRequired&&!loading&&typeof window!=="undefined"&&isPlainGuestRoute(window.location.search))return <Landing/>;
  return <div className={"app-shell "+(!sidebarExpanded?"sidebar-collapsed ":"")+(panel?"has-panel ":"")+(panelFull?"panel-full ":"")+(view==="knowledge"?"skills-open ":"")} onDragEnter={event=>{if(event.dataTransfer.types.includes("Files")){event.preventDefault();setDraggingFiles(true);}}} onDragOver={event=>{if(event.dataTransfer.types.includes("Files"))event.preventDefault();}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDraggingFiles(false);}} onDrop={event=>{if(event.dataTransfer.files.length){event.preventDefault();setDraggingFiles(false);void upload(event.dataTransfer.files);}}}>
   <input hidden ref={fileInput} type="file" multiple accept={filePreviewEnabled?"image/png,image/jpeg,image/webp,application/pdf,text/plain,text/markdown,text/csv,application/json,audio/mpeg,audio/mp4,audio/wav,audio/ogg,video/mp4,video/webm,.md,.txt,.csv,.json,.pdf,.mp3,.m4a,.wav,.ogg,.mp4,.webm":"image/png,image/jpeg,image/webp,text/plain,text/markdown,.md,.txt"} onChange={e=>{const resume=resumeSelection.current,target=resumeTarget.current;resumeSelection.current=false;resumeTarget.current=null;void upload(e.target.files,resume,target);}}/><input hidden ref={skillFileInput} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={e=>void importSkill(e.target.files?.[0])}/>
   {draggingFiles&&<div className="file-drop-overlay" role="status"><div><Plus size={25}/><strong>Déposez vos fichiers ici</strong><span>Jusqu’à {FILE_POLICY.maxFilesPerMessage} fichiers par demande</span></div></div>}
