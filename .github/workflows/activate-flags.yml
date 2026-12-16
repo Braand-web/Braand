@@ -1,0 +1,42 @@
+name: Activate or disable a production flag group
+# Deliberate, reversible flag flips on the production Worker. Groups and
+# their proof: scripts/flag-registry.mjs. "disable" is the kill-switch.
+# The push group provisions the VAPID keypair on first activation.
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Flag group
+        type: choice
+        required: true
+        default: safe
+        options: [safe, push, computer, sites-domain]
+      action:
+        description: Activate or disable (kill-switch)
+        type: choice
+        required: true
+        default: activate
+        options: [activate, disable]
+permissions:
+  contents: read
+jobs:
+  flags:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 2ead1748668417f67d184d93a3fd69ec
+      FLAG_GROUP: ${{ inputs.group }}
+      FLAG_ACTION: ${{ inputs.action }}
+      BRAAND_VAR_LIMIT: '128'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Flip the flag group (bindings preserved, read back)
+        run: node scripts/activate-flags.mjs
+      - name: Check production health
+        run: |
+          sleep 10
+          curl --fail --silent --show-error https://braand.fun/api/health

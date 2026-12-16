@@ -19,6 +19,14 @@ declare namespace Cloudflare {
     FEED_ENABLED?: string;
     PUSH_ENABLED?: string;
     PUSH_VAPID_PUBLIC_KEY?: string;
+    PUSH_VAPID_PRIVATE_KEY?: string;
+    PUSH_VAPID_SUBJECT?: string;
+    TOOLS_REGISTRY_ENABLED?: string;
+    COMPUTER_DISK_ENABLED?: string;
+    SITES_CUSTOM_DOMAIN_ENABLED?: string;
+    EVALS_TOKEN?: string;
+    INSPECT_TOKEN?: string;
+    MIGRATION_TOKEN?: string;
     FAL_CONFIG_JSON?:string;
     FAL_PRICING_POLICY_JSON?:string;
     FAL_GENERATION_ENABLED?:string;
