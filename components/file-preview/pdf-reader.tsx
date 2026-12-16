@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import {userFacingError} from "@/lib/user-facing-errors";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -35,7 +36,7 @@ export function PdfReader({ loadData, page, zoom, onPageCount, onPassword, onErr
         onPageCount(pdf.numPages);
         setReady(true);
       } catch (error) {
-        if (!cancelled) onError(error instanceof Error ? error.message : "Ce document PDF ne peut pas être ouvert.");
+        if (!cancelled) onError(userFacingError(error, "Ce document PDF ne peut pas être ouvert."));
       }
     })();
     return () => {
@@ -76,7 +77,7 @@ export function PdfReader({ loadData, page, zoom, onPageCount, onPassword, onErr
         const layer = new pdfjs.TextLayer({ textContentSource: textContent, container: textHost, viewport });
         await layer.render();
       } catch (error) {
-        if (!cancelled) onError(error instanceof Error ? error.message : "Impossible d’afficher cette page.");
+        if (!cancelled) onError(userFacingError(error, "Impossible d’afficher cette page."));
       }
     })();
     return () => { cancelled = true; renderTaskRef.current?.cancel(); renderTaskRef.current = null; };

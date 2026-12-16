@@ -108,7 +108,7 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
    </div>
    {!goals?<p role="status">Chargement…</p>:goals.goals.length===0?<p className={styles.empty}><Target size={22}/>Aucun objectif pour l’instant. Créez le premier ci-dessus : Braand suivra sa progression et vos engagements datés.</p>:
     goals.goals.map(goal=><article key={goal.id} className={styles.card}>
-     <div className={styles.row}><strong>{goal.title}</strong><span className={styles.badge}>{GOAL_STATUS[goal.status]||goal.status}{goal.targetDate?` · cible ${goal.targetDate}`:''}</span></div>
+     <div className={styles.row}><strong>{goal.title}</strong><span className={styles.badge}>{GOAL_STATUS[goal.status]||"En cours"}{goal.targetDate?` · cible ${goal.targetDate}`:''}</span></div>
      {goal.detail&&<p>{goal.detail}</p>}
      <label>Progression : {goal.progress} %
       <input type="range" min={0} max={100} step={5} value={goal.progress} aria-label={`Progression de ${goal.title}`}
@@ -132,7 +132,7 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
 
   {tab==='feed'&&<section aria-label="Fil éditorial">
    {!feed?<p role="status">Chargement…</p>:!feed.enabled?<div className={styles.card}><h2><Rss size={18}/> Fil éditorial</h2>
-     <p>{feed.note} Quand il s’ouvrira, il synthétisera vos objectifs, votre rapport du matin et vos idées — borné à 5 unités par jour, sans crédit modèle, et vous pourrez masquer ou garder chaque unité.</p></div>
+     <p>{feed.note} Quand il s’ouvrira, il synthétisera vos objectifs, votre rapport du matin et vos idées — borné à 5 unités par jour, sans consommer de crédits, et vous pourrez masquer ou garder chaque unité.</p></div>
     :<><div className={styles.actions}><button type="button" className="button primary" onClick={()=>void generateFeed()}>Générer le fil du jour</button></div>
      {feed.units.length===0?<p className={styles.empty}>Aucune unité pour l’instant : générez le fil du jour.</p>:
       feed.units.map(unit=><article key={unit.id} className={styles.card}><strong>{unit.title}</strong><p>{unit.body}</p>
@@ -149,7 +149,7 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
     <div className={styles.inline}><input value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Sujet, ex. Préparer le devis du client A" aria-label="Sujet de la discussion annexe"/>
      <button type="button" className="button primary" onClick={()=>void createSide()} disabled={!topic.trim()}><Plus size={15}/>Ouvrir</button></div>
    </div>
-   {side.length===0?<p className={styles.empty}>Aucune discussion annexe pour l’instant.</p>:
+   {side.length===0?<p className={styles.empty}>Aucune discussion annexe pour l’instant. Ouvrez-en une ci-dessus pour traiter un sujet précis sans mélanger votre discussion principale.</p>:
     side.map(chat=><article key={chat.id} className={styles.card}><div className={styles.row}>
      <strong>{chat.title}</strong><span className={styles.badge}>{chat.archived?'Archivée':date(chat.updatedAt)}</span></div>
      <div className={styles.actions}>
@@ -164,13 +164,13 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
     <div className={styles.actions}>
      <VoiceDictation label="Dicter une note" onText={text=>void dictateNote(text)} onNotice={setNotice}/>
      <span>Dicter une note (texte conservé)</span>
-     <button type="button" className="button secondary" onClick={()=>audioInput.current?.click()}><Upload size={15}/>Importer un audio (5 Mio max)</button>
+     <button type="button" className="button secondary" onClick={()=>audioInput.current?.click()}><Upload size={15}/>Importer un audio (5 Mo max)</button>
      <input hidden ref={audioInput} type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/ogg,.mp3,.m4a,.wav,.ogg"
       onChange={e=>{const file=e.target.files?.[0];if(file)void uploadVoice(file);e.target.value='';}}/>
     </div>
     <p><small>Formats acceptés : MP3, M4A, WAV, OGG. Les audios plus longs se joignent à une discussion.</small></p>
    </div>
-   {!voice?<p role="status">Chargement…</p>:voice.notes.length===0?<p className={styles.empty}>Aucune note vocale pour l’instant.</p>:
+   {!voice?<p role="status">Chargement…</p>:voice.notes.length===0?<p className={styles.empty}>Aucune note vocale pour l’instant. Dictez une note ou importez un audio ci-dessus : sa transcription apparaîtra ici.</p>:
     voice.notes.map(note=><article key={note.id} className={styles.card}>
      <div className={styles.row}><strong>{note.status==='transcribed'?'Note dictée':'Note audio'}</strong><span className={styles.badge}>{date(note.createdAt)}</span></div>
      {note.transcript?<p>{note.transcript}</p>:<p>{note.reason||'Audio conservé dans votre bibliothèque.'}</p>}
@@ -187,7 +187,7 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
        <button type="button" className="button secondary" onClick={()=>void notifAction({action:'read',id:item.id})}>Lu</button></p>)}
     </div>
     <div className={styles.card}><h2>Préférences fines</h2>
-     <p>Par type et par canal. L’e-mail et le push restent éteints tant que vous ne les activez pas : zéro spam par défaut.</p>
+     <p>Par type et par canal. L’e-mail et les notifications sur l’appareil restent éteints tant que vous ne les activez pas : zéro spam par défaut.</p>
      {notif.categories.map(category=><div key={category.id} className={styles.prefRow}>
       <span><strong>{category.label}</strong><small>{category.hint}</small></span>
       {notif.channels.map(channel=>{const pref=notif.preferences.find(p=>p.category===category.id&&p.channel===channel)!;
@@ -201,9 +201,9 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
        <option value="none">Aucun</option><option value="daily">Quotidien</option><option value="weekly">Hebdomadaire</option></select></label>
      </div>)}
     </div>
-    <div className={styles.card}><h2>Notifications push</h2><p>{notif.push.note}</p>
+    <div className={styles.card}><h2>Notifications sur cet appareil</h2><p>{notif.push.note}</p>
      <button type="button" className="button secondary" disabled={!notif.push.enabled||!notif.push.vapidPublicKey} onClick={()=>void enablePush()}>
-      Activer le push sur cet appareil</button></div>
+      Activer les notifications sur cet appareil</button></div>
    </>}
   </section>}
  </div>;

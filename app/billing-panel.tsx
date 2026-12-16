@@ -7,6 +7,7 @@ import {CreditsView,PaymentsView,RechargeView,TeamView} from './billing-sections
 import styles from './billing-panel.module.css';
 import {LoadingSkeleton} from "@/components/ds/loading";
 import {orderResult,payQuote,startCheckout} from "@/lib/billing-checkout";
+import {userFacingError} from "@/lib/user-facing-errors";
 type BillingCycle='period'|'annual';
 type Catalog={annualAvailable?:boolean;checkoutMode?:'hosted'|'invoiced';plans:Record<PlanId,BillingPlan>;packs:{quantity:number;amount:number}[];custom:null;tax?:{mode?:'exclusive'|'inclusive';configured:boolean};free:{credits:number;days:number;enabled:boolean};readiness:{enabled:boolean}};
 type Entry={id:string;kind:string;created_at:number;units:number;reference?:string};
@@ -20,16 +21,10 @@ type Organization={current:string;organization:string;role:string;rights:{plan:s
 type Quote={id:string;kind:string;plan?:string;cycle?:string;amount:number;subtotal:number;tax:number;total:number;taxRateBps:number;taxJurisdiction:string;taxMode:'exclusive'|'inclusive';taxConfigVersion:string;credits:number;units:number;expiresAt:number;eligible:boolean;documentKind?:'invoice'|'receipt'};
 export type BillingTab='offers'|'topup'|'wallet'|'history'|'team';
 type BillingPanelProps={onSignIn?:()=>void;onChange?:()=>void;embedded?:boolean;initialTab?:BillingTab;onTeam?:()=>void;onBilling?:(tab?:BillingTab)=>void};
-const message=(error:unknown)=>{
- const detail=error instanceof Error?error.message:'Impossible de terminer cette opération. Réessayez.';
- if(detail==='SasPay est indisponible. La commande reste enregistrée.'||detail==='Le service de paiement est indisponible. La commande reste enregistrée.')return 'Le service de paiement est indisponible. Votre commande reste enregistrée.';
- if(detail==='La vérification SasPay a échoué.'||detail==='La vérification du paiement a échoué.')return 'La vérification du paiement a échoué.';
- if(/saspay|fal\.ai|openrouter|composio|anthropic|claude/i.test(detail))return 'Ce service est indisponible pour le moment. Contactez le support Braand.';
- return detail;
-};
+const message=(error:unknown)=>userFacingError(error);
 const number=(n:number)=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(n);
 const money=(n:number)=>number(n)+' FCFA';
-const statuses:Record<string,string>={initializing:'Initialisation',pending:'Paiement attendu',verified:'Confirmation en cours',fulfilled:'Payée',needs_reconciliation:'Vérification nécessaire',refund_requested:'Remboursement demandé',refunded:'Remboursée',failed:'Échouée',expired:'Expirée'};
+const statuses:Record<string,string>={initializing:'Initialisation',pending:'Paiement attendu',verified:'Confirmation en cours',fulfilled:'Payée',needs_reconciliation:'Vérification nécessaire',refund_requested:'Remboursement demandé',refunded:'Remboursée',failed:'Échouée',expired:'Expirée',cancelled:'Annulée',partially_refunded:'Partiellement remboursée'};
 export default function BillingPanel(props:BillingPanelProps){return <BillingPanelContent key={(props.embedded?'embedded:':'standalone:')+(props.initialTab||'default')} {...props}/>;}
 function BillingPanelContent({onSignIn,onChange,embedded=false,initialTab,onTeam,onBilling}:BillingPanelProps){
  const [catalog,setCatalog]=useState<Catalog>(),[summary,setSummary]=useState<Summary>(),[org,setOrg]=useState<Organization>(),[entries,setEntries]=useState<Entry[]>([]),[daily,setDaily]=useState<CreditDay[]>([]),[usageAsOf,setUsageAsOf]=useState<number>(),[usageRestricted,setUsageRestricted]=useState(false);
@@ -45,13 +40,13 @@ function BillingPanelContent({onSignIn,onChange,embedded=false,initialTab,onTeam
  const signInHref='/auth/sign-in?return_to='+encodeURIComponent(returnTo);
  const load=useCallback(()=>api<Catalog>('/api/billing/catalog').then(async offers=>{setCatalog(offers);setError('');const [s,o,u]=await Promise.all([api<Summary>('/api/billing/summary'),api<Organization>('/api/billing/organization'),api<{entries:Entry[];daily?:CreditDay[];restricted?:boolean;asOf?:number}>('/api/billing/usage')]);setSummary(s);setOrg(o);setEntries(u.entries||[]);setDaily(u.daily||[]);setUsageAsOf(u.asOf);setUsageRestricted(!!u.restricted);setGuest(false);}).catch((e:unknown)=>{if(e instanceof Error&&'status' in e&&e.status===401)setGuest(true);else setError(message(e));}).finally(()=>setRefreshing(false)),[]);
  useEffect(()=>{void load();},[load]);
- useEffect(()=>{if(teamOnly||!summary||returnChecked.current)return;returnChecked.current=true;const id=new URL(location.href).searchParams.get('billingOrder');if(id){void api<Order>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true').then(o=>{setTab('history');setNotice(o.status==='fulfilled'?'Paiement confirmé. Vos droits sont disponibles.':'Paiement enregistré : '+(statuses[o.status]||o.status)+'.');void load();onChange?.();}).catch(e=>setError(message(e)));}},[summary,load,onChange,teamOnly]);
+ useEffect(()=>{if(teamOnly||!summary||returnChecked.current)return;returnChecked.current=true;const id=new URL(location.href).searchParams.get('billingOrder');if(id){void api<Order>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true').then(o=>{setTab('history');setNotice(o.status==='fulfilled'?'Paiement confirmé. Vos droits sont disponibles.':'Paiement enregistré : '+(statuses[o.status]||'En cours de traitement')+'.');void load();onChange?.();}).catch(e=>setError(message(e)));}},[summary,load,onChange,teamOnly]);
  const act=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e:unknown){setError(message(e));}finally{setBusy(false);}};
- const choose=(input:Record<string,unknown>)=>void act(async()=>{if(guest){location.assign(new URL(signInHref,location.origin).href);return;}const result=await startCheckout(input,catalog?.checkoutMode);if(result.step==='redirect'){location.assign(result.url);return;}if(result.step==='order'){setTab('history');setNotice(statuses[result.order.status]||result.order.status);await load();return;}key.current=result.idempotencyKey;setQuote(result.quote as unknown as Quote);});
- const pay=()=>void act(async()=>{if(!quote)return;const result=orderResult(await payQuote(quote.id,key.current));if(result.step==='redirect')location.assign(result.url);else if(result.step==='order'){setNotice(statuses[result.order.status]||result.order.status);setQuote(undefined);await load();}});
+ const choose=(input:Record<string,unknown>)=>void act(async()=>{if(guest){location.assign(new URL(signInHref,location.origin).href);return;}const result=await startCheckout(input,catalog?.checkoutMode);if(result.step==='redirect'){location.assign(result.url);return;}if(result.step==='order'){setTab('history');setNotice(statuses[result.order.status]||'En cours de traitement');await load();return;}key.current=result.idempotencyKey;setQuote(result.quote as unknown as Quote);});
+ const pay=()=>void act(async()=>{if(!quote)return;const result=orderResult(await payQuote(quote.id,key.current));if(result.step==='redirect')location.assign(result.url);else if(result.step==='order'){setNotice(statuses[result.order.status]||'En cours de traitement');setQuote(undefined);await load();}});
  const download=async(id:string)=>{const response=await fetch('/api/billing/invoices/'+encodeURIComponent(id),{headers:workspaceHeaders()});if(!response.ok)throw new Error('Le document est indisponible.');const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=url;a.download='document-braand.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  const organizationAction=(input:Record<string,unknown>)=>act(async()=>{const result=await api<{token?:string}>('/api/billing/organization',post(input));if(result.token)setInviteLink(location.origin+'/?invite='+encodeURIComponent(result.token));setNotice('Modification enregistrée.');await load();onChange?.();});
-  const verifyOrder=(id:string)=>void act(async()=>{const result=await api<{status:string}>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true');setNotice(statuses[result.status]||result.status);await load();onChange?.();});
+  const verifyOrder=(id:string)=>void act(async()=>{const result=await api<{status:string}>('/api/billing/orders/'+encodeURIComponent(id)+'?verify=true');setNotice(statuses[result.status]||'En cours de traitement');await load();onChange?.();});
   const submitRefund=(id:string)=>void act(async()=>{await api('/api/billing/refund-requests',post({orderId:id,reason}));setRefund('');setReason('');setNotice('Demande enregistrée. Les crédits concernés sont protégés pendant son examen.');await load();});
  const sub=summary?.subscription,owner=embedded?org?.role==='owner':!org||org.role==='owner';
  const priceLabel=catalog?.checkoutMode==='hosted'?'prix de la commande':catalog?.tax?.configured&&catalog.tax.mode==='exclusive'?'hors taxes':catalog?.tax?.configured&&catalog.tax.mode==='inclusive'?'taxes incluses':'taxes calculées avant paiement';

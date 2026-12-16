@@ -53,9 +53,10 @@ export function SupportPanel() {
       </label>
       <div><button type="submit" className="settings-button settings-primary" disabled={busy}>{busy ? "Envoi…" : "Créer le ticket"}</button></div>
     </form>
+    {tickets.length === 0 && <p className="settings-service-note" role="status">Aucun ticket pour l’instant. Si vous en créez un ci-dessus, sa réponse apparaîtra ici.</p>}
     {tickets.length > 0 && <div className="settings-card" style={{marginTop: 12}}>
       {tickets.map(ticket => <div key={ticket.id} className="settings-row settings-row-action">
-        <div className="settings-row-copy"><span>{ticket.subject}</span><small>{ticket.categoryLabel} · {statusLabel[ticket.status] ?? ticket.status} · première réponse visée le {dateFr(ticket.firstResponseDueAt)}</small></div>
+        <div className="settings-row-copy"><span>{ticket.subject}</span><small>{ticket.categoryLabel} · {statusLabel[ticket.status] ?? "En cours"} · première réponse visée le {dateFr(ticket.firstResponseDueAt)}</small></div>
         {ticket.status !== "closed" && <button type="button" className="settings-button" onClick={() => void close(ticket.id)}>Fermer</button>}
       </div>)}
     </div>}

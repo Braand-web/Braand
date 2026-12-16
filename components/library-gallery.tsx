@@ -21,7 +21,7 @@ const EMPTY:Record<LibraryTab,{title:string;body:string;action:string;prompt?:st
  projects:{title:'Commencez par créer un nouveau projet',body:'Les projets vous aident à définir des instructions communes et à joindre des fichiers aux conversations.',action:'Nouveau projet',project:true},
  pages:{title:'Aucune application pour l’instant',body:'Créez une application ou une page avec Braand pour la voir ici.',action:'Créer une application',prompt:'Aide-moi à créer une application ou une page de destination pour mon offre.'},
  documents:{title:'Aucun document pour l’instant',body:'Rapports, devis et présentations préparés par Braand apparaîtront ici.',action:'Faire un document',prompt:'Je souhaite préparer un document. Aide-moi à préciser le format et le contenu.'},
- files:{title:'Aucun fichier pour l’instant',body:'Téléversez des fichiers pour les voir ici.',action:'Importer des fichiers',import:true},
+ files:{title:'Aucun fichier pour l’instant',body:'Importez un document, une image ou un tableau : Braand pourra le lire et travailler dessus avec vous.',action:'Importer des fichiers',import:true},
  publications:{title:'',body:'',action:''},
 };
 const UNFINISHED=new Set(['draft','awaiting_approval','pending','generating','failed','unavailable','rejected','uploading','validating']);

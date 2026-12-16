@@ -17,3 +17,15 @@ test('Specific user errors, account identities and error objects are preserved',
  userFacingError(error);assert.equal(error.message,'Composio indisponible');assert.equal(error.status,503);assert.equal(error.code,'connector_unavailable');
  assert.equal(userFacingError(null,'Réessayez.'),'Réessayez.');
 });
+test('Browser, network and English technical errors become actionable French',()=>{
+ assert.match(userFacingError(new TypeError('Failed to fetch')),/Connexion interrompue.*connexion internet/);
+ assert.match(userFacingError(new Error('Invalid checkout')),/Impossible de terminer/);
+ assert.match(userFacingError(new Error('Duplicate block ID')),/Impossible de terminer/);
+ assert.match(userFacingError(new Error('workflow_input_invalid')),/Impossible de terminer/);
+ assert.match(userFacingError(Object.assign(new Error('Unauthorized'),{status:401})),/session a expiré.*Reconnectez-vous/);
+ assert.match(userFacingError(Object.assign(new Error(''),{status:429})),/Trop de demandes.*Attendez/);
+ assert.match(userFacingError(Object.assign(new Error('Internal Server Error'),{status:500})),/temporairement indisponible.*support Braand/);
+ // A specific French message keeps priority over the generic status text.
+ assert.equal(userFacingError(Object.assign(new Error('Accès à cet espace non autorisé.'),{status:403})),'Accès à cet espace non autorisé.');
+ assert.match(userFacingError(new DOMException('The user aborted a request.','AbortError')),/interrompue/);
+});

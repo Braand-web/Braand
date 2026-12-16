@@ -8,6 +8,7 @@ import { FILE_POLICY } from "@/lib/file-policy.mjs";
 import { useFilePreview } from "./file-preview-provider";
 import { formatFileSize, previewKind } from "./types";
 import {LoadingSkeleton} from "@/components/ds/loading";
+import {userFacingError} from "@/lib/user-facing-errors";
 
 const PdfReader = lazy(() => import("./pdf-reader").then(module => ({ default: module.PdfReader })));
 const DocxReader = lazy(() => import("./docx-reader").then(module => ({ default: module.DocxReader })));
@@ -79,7 +80,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
       void getSignedUrl(file.id, "content").then(url => {
         if (!cancelled) updateViewer({ contentUrl: url, status: "ready" });
       }).catch(error => {
-        if (!cancelled) updateViewer({ status: "error", error: error instanceof Error ? error.message : "Impossible de préparer la lecture." });
+        if (!cancelled) updateViewer({ status: "error", error: userFacingError(error, "Impossible de préparer la lecture.") });
       });
       return () => { cancelled = true; };
     }
@@ -92,7 +93,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
         if (!cancelled) updateViewer({ contentUrl: objectUrl, status: "ready" });
       }
     }).catch(error => {
-      if (!cancelled) updateViewer({ status: "error", error: error instanceof Error ? error.message : "Impossible de lire ce fichier." });
+      if (!cancelled) updateViewer({ status: "error", error: userFacingError(error, "Impossible de lire ce fichier.") });
     });
     return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [file, fetchContent, getSignedUrl, kind, updateViewer]);
@@ -126,7 +127,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
       link.click();
       link.remove();
     } catch (error) {
-      updateViewer({ error: error instanceof Error ? error.message : "Le téléchargement est indisponible.", status: "error" });
+      updateViewer({ error: userFacingError(error, "Le téléchargement est indisponible."), status: "error" });
     }
   }, [file, getSignedUrl, updateViewer]);
 
@@ -137,7 +138,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
     try {
       updateViewer({ contentUrl: await getSignedUrl(file.id, "content"), status: "ready", error: "" });
     } catch (error) {
-      updateViewer({ error: error instanceof Error ? error.message : "La lecture a été interrompue.", status: "error" });
+      updateViewer({ error: userFacingError(error, "La lecture a été interrompue."), status: "error" });
     }
   }, [file, getSignedUrl, kind, updateViewer]);
 
@@ -222,7 +223,7 @@ export function FilePreviewDialog({embedded=false,onClose}: {embedded?:boolean;o
         {file?.status === "ready" && !unavailable && status === "ready" && kind === "xlsx" && contentUrl && <Suspense fallback={<LoadingSkeleton label="Chargement du lecteur Excel…" shape="document"/>}><XlsxReader key={`${activeId}-${retryKey}`} mime={file.mime} contentUrl={contentUrl} onError={handleOfficeError}/></Suspense>}
         {file?.status === "ready" && !unavailable && status === "ready" && kind === "pptx" && contentUrl && <Suspense fallback={<LoadingSkeleton label="Chargement du lecteur PowerPoint…" shape="document"/>}><PptxReader key={`${activeId}-${retryKey}`} mime={file.mime} contentUrl={contentUrl} onError={handleOfficeError}/></Suspense>}
         {file?.status === "ready" && !unavailable && status === "ready" && kind === "audio" && contentUrl && <div className="file-preview-media"><div className="file-preview-media-inner"><FileText size={36}/><h2>{file.name}</h2><p>{formatFileSize(file.size)}</p><audio ref={mediaRef as React.RefObject<HTMLAudioElement>} controls src={contentUrl} onLoadedMetadata={handleMediaLoaded} onError={() => void refreshMedia()} aria-label={`Lecture audio : ${file.name}`}/></div></div>}
-        {file?.status === "ready" && !unavailable && status === "ready" && kind === "video" && contentUrl && <div className="file-preview-media"><video ref={mediaRef as React.RefObject<HTMLVideoElement>} controls playsInline src={contentUrl} onLoadedMetadata={handleMediaLoaded} onError={() => void refreshMedia()} aria-label={`Lecture vidéo : ${file.name}`}/></div>}
+        {file?.status === "ready" && !unavailable && status === "ready" && kind === "video" && contentUrl && <div className="file-preview-media"><video ref={mediaRef as React.RefObject<HTMLVideoElement>} controls playsInline preload="metadata" src={contentUrl} onLoadedMetadata={handleMediaLoaded} onError={() => void refreshMedia()} aria-label={`Lecture vidéo : ${file.name}`}/></div>}
         {file?.status === "ready" && !unavailable && kind === "unsupported" && <div className="file-preview-state"><FileText size={26}/><h2>Aperçu non disponible</h2><p>Ce format ne peut pas être affiché ici. Vous pouvez télécharger le fichier.</p><button type="button" className="button primary" onClick={() => void download()}><ArrowDownToLine size={15}/>Télécharger</button></div>}
       </div>
       <footer className="file-preview-footer">

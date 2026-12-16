@@ -28,15 +28,15 @@ export function AgentOperationCard({resource,conversationId,onUpdated,onAsk,onOp
  const isWorkflow=item.kind==='workflow',isEvent=item.kind==='event_subscription',isProfile=item.kind==='agent_profile',isRun=item.kind==='workflow_run';
  const rows=isRun&&Array.isArray(item.data.rows)?item.data.rows:[],rowCount=typeof item.data.rowCount==='number'?item.data.rowCount:rows.length,test=item.data.test&&typeof item.data.test==='object'?item.data.test as Record<string,unknown>:null;
  return <section className="agent-operation-card" aria-label={item.title} aria-busy={busy}>
-  <header><div><strong>{item.title}</strong><p>{isProfile?'Spécialiste du projet':isEvent?'Événement signé':isRun?'Résultat enregistré':'Workflow de tableaux'} · {names[item.status]||item.status} · Version {item.version}</p></div>{item.status==='completed'&&<Check size={18} aria-label="Traitement terminé"/>}</header>
+  <header><div><strong>{item.title}</strong><p>{isProfile?'Spécialiste du projet':isEvent?'Événement signé':isRun?'Résultat enregistré':'Automatisation de tableaux'} · {names[item.status]||"En cours"} · Version {item.version}</p></div>{item.status==='completed'&&<Check size={18} aria-label="Traitement terminé"/>}</header>
   {isProfile&&<p>{String(item.data.objective||'')}</p>}
   {isWorkflow&&<p>Traite des tableaux en privé, sans appel à un modèle, envoi ni publication.</p>}
-  {isEvent&&<p>Chaque événement signé exécute uniquement le workflow de tableaux lié. Aucun message n’est envoyé. Plafond : {String(item.data.maxEvents)} événements. Expiration : {new Date(Number(item.data.expiresAt)).toLocaleString('fr-FR')}.</p>}
+  {isEvent&&<p>Chaque événement signé exécute uniquement l’automatisation de tableaux liée. Aucun message n’est envoyé. Plafond : {String(item.data.maxEvents)} événements. Expiration : {new Date(Number(item.data.expiresAt)).toLocaleString('fr-FR')}.</p>}
   {isRun&&<p>{rowCount} ligne{rowCount>1?'s':''} dans le résultat. Les données sources et la version précédente sont conservées.</p>}
   {test&&<p className="operation-test">{test.passed===true?'Le cas de test correspond au résultat attendu.':'Le résultat du test doit être corrigé.'} Ce contrôle porte sur cet exemple.</p>}
   <div className="operation-actions">
    {isWorkflow&&item.status==='draft'&&<button type="button" disabled={busy||!conversationId} onClick={()=>void act('test')}>Tester l’exemple</button>}
-   {isWorkflow&&item.status==='tested'&&<button type="button" disabled={busy||!conversationId} onClick={()=>void act('activate')}>Activer le workflow</button>}
+   {isWorkflow&&item.status==='tested'&&<button type="button" disabled={busy||!conversationId} onClick={()=>void act('activate')}>Activer l’automatisation</button>}
    {isEvent&&['draft','disabled'].includes(item.status)&&<button type="button" disabled={busy||!conversationId} onClick={()=>void act('activate')}>Activer le webhook</button>}
    {(isEvent||isWorkflow)&&item.status==='active'&&<button type="button" disabled={busy||!conversationId} onClick={()=>void act('disable')}>Désactiver</button>}
    {isEvent&&item.status==='active'&&<button type="button" disabled={busy||!conversationId} onClick={()=>void act('signing_key')}>Copier la clé de signature</button>}

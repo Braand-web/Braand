@@ -18,7 +18,7 @@ const ago=(t:number)=>{const s=(Date.now()-t)/1000;if(s<60)return "à l’instan
 const message=(e:unknown)=>e instanceof Error?e.message:"Une erreur est survenue. Réessayez.";
 
 function StatusPill({status}:{status:string}){return <span className="fb-status" data-status={status}>{STATUS_LABELS[status as keyof typeof STATUS_LABELS]||status}</span>;}
-function TypePill({type}:{type:Post["type"]}){return <span className="fb-type" data-type={type}>{type==="bug"?<Bug size={12} aria-hidden="true"/>:<Lightbulb size={12} aria-hidden="true"/>}{type==="bug"?"Bug":"Fonctionnalité"}</span>;}
+function TypePill({type}:{type:Post["type"]}){return <span className="fb-type" data-type={type}>{type==="bug"?<Bug size={12} aria-hidden="true"/>:<Lightbulb size={12} aria-hidden="true"/>}{type==="bug"?"Problème":"Fonctionnalité"}</span>;}
 
 function VoteButton({post:item,onChange}:{post:Post;onChange:(next:{voted:boolean;voteCount:number})=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -49,7 +49,7 @@ function NewSuggestion({images,onImport,onCreated,onCancel,onOpen}:{images:Libra
  const titleOk=title.trim().length>=8&&title.trim().length<=120,bodyOk=type==="feature"||body.trim().length>=10;
  return <form className="fb-form" onSubmit={submit} aria-labelledby="fb-new-title">
   <header className="fb-form-head"><button type="button" className="icon-button" aria-label="Revenir à la liste" onClick={onCancel}><ArrowLeft size={18}/></button><h2 id="fb-new-title">Nouvelle suggestion</h2></header>
-  <div className="fb-segment" role="radiogroup" aria-label="Type de suggestion">{(["feature","bug"] as const).map(value=><button key={value} type="button" role="radio" aria-checked={type===value} onClick={()=>{setType(value);if(value==="feature")setSecurity(false);}}>{value==="bug"?<Bug size={15}/>:<Lightbulb size={15}/>}{value==="bug"?"Bug":"Fonctionnalité"}</button>)}</div>
+  <div className="fb-segment" role="radiogroup" aria-label="Type de suggestion">{(["feature","bug"] as const).map(value=><button key={value} type="button" role="radio" aria-checked={type===value} onClick={()=>{setType(value);if(value==="feature")setSecurity(false);}}>{value==="bug"?<Bug size={15}/>:<Lightbulb size={15}/>}{value==="bug"?"Problème":"Fonctionnalité"}</button>)}</div>
   <label htmlFor="fb-title">Titre</label>
   <input id="fb-title" value={title} maxLength={120} required onChange={e=>setTitle(e.target.value)} placeholder={type==="bug"?"Ex. L’export PDF reste bloqué à 90 %":"Ex. Exporter mes factures en PDF"} aria-describedby="fb-title-help"/>
   <span id="fb-title-help" className="fb-muted">{title.trim().length}/120 · 8 caractères minimum</span>
@@ -105,7 +105,7 @@ export default function FeedbackBoard({initialId,images=[],onImport}:{initialId?
  if(creating)return <div className="fb-board"><NewSuggestion images={images} onImport={onImport} onCancel={()=>setCreating(false)} onCreated={id=>go(id)} onOpen={id=>go(id)}/></div>;
  if(selected)return <div className="fb-board"><h1 className="sr-only" ref={heading} tabIndex={-1}>Suggestion</h1><SuggestionDetail key={selected} id={selected} onBack={()=>go(null)} onOpen={id=>go(id)}/></div>;
  return <div className="fb-board">
-  <header className="fb-head"><div><h1 ref={heading} tabIndex={-1}>Suggestions</h1><p className="fb-muted">Proposez une idée, signalez un bug, votez pour ce qui compte pour vous. L’équipe répond ici.</p></div><div className="fb-head-actions"><Notifications onOpen={id=>go(id)}/><button type="button" className="button primary" onClick={()=>setCreating(true)}><Plus size={16}/>Nouvelle suggestion</button></div></header>
+  <header className="fb-head"><div><h1 ref={heading} tabIndex={-1}>Suggestions</h1><p className="fb-muted">Proposez une idée, signalez un problème, votez pour ce qui compte pour vous. L’équipe répond ici.</p></div><div className="fb-head-actions"><Notifications onOpen={id=>go(id)}/><button type="button" className="button primary" onClick={()=>setCreating(true)}><Plus size={16}/>Nouvelle suggestion</button></div></header>
   <div className="fb-toolbar">
    <label className="fb-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Rechercher une suggestion" placeholder="Rechercher" value={query} onChange={e=>setQuery(e.target.value)}/></label>
    <div className="fb-segment" role="group" aria-label="Type">{([["","Tout"],["feature","Fonctionnalités"],["bug","Bugs"]] as const).map(([value,label])=><button key={value} type="button" aria-pressed={type===value} onClick={()=>{setType(value);setPage(1);}}>{label}</button>)}</div>
@@ -119,6 +119,6 @@ export default function FeedbackBoard({initialId,images=[],onImport}:{initialId?
     <button type="button" className="fb-row-main" onClick={()=>go(item.id)}><span className="fb-row-title">{item.pinned&&<Pin size={13} aria-label="Épinglé"/>}{item.title}</span>{item.excerpt&&<span className="fb-excerpt">{item.excerpt}</span>}<span className="fb-meta"><TypePill type={item.type}/><StatusPill status={item.status}/>{item.private&&<span className="fb-private"><ShieldAlert size={12}/>Privé</span>}<span><MessageSquare size={13} aria-hidden="true"/> {item.commentCount}<span className="sr-only"> réponses</span></span><span>{item.authorName}</span><span>{ago(item.createdAt)}</span></span></button>
    </li>)}</ul>
    {list.pages>1&&<nav className="fb-pages" aria-label="Pages"><button type="button" className="button secondary small" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Précédentes</button><span className="fb-muted">Page {list.page} sur {list.pages}</span><button type="button" className="button secondary small" disabled={page>=list.pages} onClick={()=>setPage(p=>p+1)}>Suivantes</button></nav>}</>
-   :<div className="fb-empty"><Lightbulb size={28} aria-hidden="true"/><h2>{search||type||status?"Aucune suggestion ne correspond":"Aucune suggestion pour le moment"}</h2><p className="fb-muted">{search||type||status?"Essayez d’autres mots ou retirez un filtre.":"Soyez le premier à proposer une idée ou à signaler un bug."}</p><button type="button" className="button primary" onClick={()=>setCreating(true)}><Plus size={16}/>Nouvelle suggestion</button></div>}
+   :<div className="fb-empty"><Lightbulb size={28} aria-hidden="true"/><h2>{search||type||status?"Aucune suggestion ne correspond":"Aucune suggestion pour le moment"}</h2><p className="fb-muted">{search||type||status?"Essayez d’autres mots ou retirez un filtre.":"Soyez le premier à proposer une idée ou à signaler un problème."}</p><button type="button" className="button primary" onClick={()=>setCreating(true)}><Plus size={16}/>Nouvelle suggestion</button></div>}
  </div>;
 }
