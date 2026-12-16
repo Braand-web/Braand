@@ -177,7 +177,7 @@ test("workflows mesure + smoke: dispatch, schedule, secret existant, lecture seu
   assert.match(inspect, /workflow_dispatch/);
   assert.match(inspect, /schedule:/);
   assert.match(inspect, /secrets\.CLOUDFLARE_API_TOKEN/);
-  assert.match(inspect, /node scripts\/inspect-sessions\.mjs/);
+  assert.match(inspect, /api\/internal\/inspect-sessions/);
   assert.match(inspect, /permissions:\s*\n\s+contents: read/);
   assert.doesNotMatch(inspect, /contents: write|pull-requests: write/);
 

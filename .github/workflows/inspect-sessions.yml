@@ -2,8 +2,11 @@ name: Inspect production sessions (aggregates only)
 
 # Mesure sessions (ordre Franck 16/12) : rapport D1 agrégé lecture seule
 # (COUNT/GROUP BY, zéro contenu, zéro identifiant personnel) imprimé dans le
-# log et le résumé du run. Lancer à la main : Actions → ce workflow →
-# Run workflow. Le rapport hebdomadaire part tout seul le lundi matin UTC.
+# log et le résumé du run. Le token CI n'a pas la permission D1 (7403) :
+# le rapport passe par le binding D1 du Worker, protégé par un secret
+# éphémère posé puis supprimé par ce workflow (même mécanisme que les
+# migrations). Lancer à la main : Actions → ce workflow → Run workflow.
+# Le rapport hebdomadaire part tout seul le lundi matin UTC.
 on:
   workflow_dispatch:
   schedule:
@@ -24,11 +27,29 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.BRAAND_PROVIDER_DEPLOY_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 2ead1748668417f67d184d93a3fd69ec
-      BRAAND_PRODUCTION_D1_ID: ${{ vars.BRAAND_PRODUCTION_D1_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Print the aggregate session report
-        run: node scripts/inspect-sessions.mjs
+      - name: Print the aggregate session report via the Worker D1 binding
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/aira-production/secrets"
+          INSPECT_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$INSPECT_TOKEN"
+          cleanup() {
+            curl --silent --show-error -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/INSPECT_TOKEN" > /dev/null || true
+          }
+          trap cleanup EXIT
+          curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+            --data "{\"name\":\"INSPECT_TOKEN\",\"text\":\"$INSPECT_TOKEN\",\"type\":\"secret_text\"}" "$API" > /dev/null
+          # Secret propagation to the live Worker can take a few seconds.
+          for attempt in 1 2 3 4 5 6; do
+            BODY="$(curl --silent --show-error -w '\n%{http_code}' -X POST -H "x-inspect-token: $INSPECT_TOKEN" https://braand.fun/api/internal/inspect-sessions)"
+            CODE="$(echo "$BODY" | tail -1)"
+            if [ "$CODE" = "200" ]; then break; fi
+            echo "Tentative $attempt : HTTP $CODE"
+            sleep 5
+          done
+          REPORT="$(echo "$BODY" | sed '$d')"
+          echo "$REPORT"
+          echo "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          test "$CODE" = "200"
