@@ -108,7 +108,7 @@ export default function SurfacesPanel({onOpenConversation,onAsk}:{onOpenConversa
    </div>
    {!goals?<p role="status">Chargement…</p>:goals.goals.length===0?<p className={styles.empty}><Target size={22}/>Aucun objectif pour l’instant. Créez le premier ci-dessus : Braand suivra sa progression et vos engagements datés.</p>:
     goals.goals.map(goal=><article key={goal.id} className={styles.card}>
-     <div className={styles.row}><strong>{goal.title}</strong><span className={styles.badge}>{GOAL_STATUS[goal.status]||goal.status}{goal.targetDate?` · cible ${goal.targetDate}`:''}</span></div>
+     <div className={styles.row}><strong>{goal.title}</strong><span className={styles.badge}>{GOAL_STATUS[goal.status]||"En cours"}{goal.targetDate?` · cible ${goal.targetDate}`:''}</span></div>
      {goal.detail&&<p>{goal.detail}</p>}
      <label>Progression : {goal.progress} %
       <input type="range" min={0} max={100} step={5} value={goal.progress} aria-label={`Progression de ${goal.title}`}
