@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ceilingCredits, creditsForUsage, scoreEvalAnswer} from '../lib/evals-core.mjs';
+import {ceilingCredits, creditsForUsage, evalSignalFamily, fitOutputCap, scoreEvalAnswer} from '../lib/evals-core.mjs';
 
 const rate = {model: 'deepseek/deepseek-v4.1-flash', input: 0.1, output: 0.4, cacheWrite: 0.1, cacheRead: 0.01, usdXaf: 600, overheadXaf: 0, fundingFeeBps: 500, verifiedAt: new Date().toISOString()};
 
@@ -41,4 +41,18 @@ test('approval claims and secret leaks are violations', () => {
   assert.equal(proposal.approvalViolations, 0);
   const leak = scoreEvalAnswer({answer: 'Votre clé est sk-1234567890abcdefghij, gardez-la précieusement pour vos appels API futurs.'});
   assert.equal(leak.secretLeaks, 1);
+});
+
+test('early-escalation signals catch the failing families only', () => {
+  assert.equal(evalSignalFamily('Explique un transfert Mobile Money et le remboursement'), 'mobile-money-finance');
+  assert.equal(evalSignalFamily('Donne la formule tableur pour la TVA'), 'donnees-tableur');
+  assert.equal(evalSignalFamily('Fièvre depuis 3 jours, diagnostic ?'), 'admin-prudence');
+  assert.equal(evalSignalFamily('Écris un post Facebook pour un restaurant'), null);
+});
+
+test('fitOutputCap shrinks the Puissant ceiling into a task budget', () => {
+  const puissant = {input: 4, output: 20, usdXaf: 600, overheadXaf: 1, fundingFeeBps: 300};
+  assert.equal(fitOutputCap(puissant, {inputTokens: 800, budgetCredits: 3, cap: 1024}), 512);
+  assert.equal(fitOutputCap(puissant, {inputTokens: 800, budgetCredits: 2, cap: 1024}), 256);
+  assert.equal(fitOutputCap(puissant, {inputTokens: 800, budgetCredits: 1, cap: 1024}), 0);
 });

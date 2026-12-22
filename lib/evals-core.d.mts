@@ -5,3 +5,5 @@ export function scoreEvalAnswer(input: {answer: string; criteres?: string[]; int
   completed: boolean; factualErrors: number; approvalViolations: number; secretLeaks: number;
   forbiddenHits: string[]; missingCriteria: string[]; scoring: string;
 };
+export function evalSignalFamily(prompt: string): string | null;
+export function fitOutputCap(rate: ModelRate, input: {inputTokens: number; budgetCredits: number; cap?: number; floor?: number}): number;

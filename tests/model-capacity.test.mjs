@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {requestModelCapacity} from '../lib/model-capacity.ts';
+import {requestModelCapacity,modelCapacityInstruction} from '../lib/model-capacity.ts';
 test('capacity selection is bounded, gradual after starting and leaves the original state unchanged',()=>{
  const initial={tier:'light',changes:0};
  assert.deepEqual(requestModelCapacity(initial,{tier:'advanced',reason:'task_complexity'},true),{tier:'advanced',changes:1});
@@ -41,4 +41,8 @@ test('an observed failure moves up one level, at most twice per answer',()=>{
  const two=escalateAfterFailure(one.state,{validationFailure:true});assert.deepEqual(two,{state:{tier:'advanced',changes:2},reason:'validation_failed'});
  assert.equal(escalateAfterFailure(two.state,{toolFailure:true}),null);
  assert.equal(escalateAfterFailure({tier:'standard',changes:2},{toolFailure:true}),null);
+});
+
+test('capacity instruction escalates early on money, data and admin-prudence signals',()=>{
+ for(const signal of [/advanced EARLY/,/Mobile Money/,/spreadsheet or numeric data/,/admin\/tax\/legal\/health prudence/])assert.match(modelCapacityInstruction,signal);
 });

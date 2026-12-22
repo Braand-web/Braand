@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AGENT_SYSTEM_VERSION,personalAgentPolicy} from '../lib/agent-system.mjs';
+import {AGENT_SYSTEM_VERSION,personalAgentPolicy,numericPrudencePolicy} from '../lib/agent-system.mjs';
 
-// Prompt v8 (2026-12-16) invariants: behaviour Franck ordered, contradictions
-// removed in the v7 audit must not come back.
-test('prompt is versioned v8 and stays lean',()=>{
- assert.equal(AGENT_SYSTEM_VERSION,'braand-personal-agent-v8');
- assert.ok(personalAgentPolicy.length<19000,`prompt too long: ${personalAgentPolicy.length}`);
+// Prompt v9 (2026-12-22) invariants: v8 behaviour Franck ordered and the
+// contradictions removed in the v7 audit must not come back; v9 adds the
+// targeted money/data/admin-prudence section after the first live evals
+// (30/60, mobile-money + donnees-tableur + admin-prudence failing).
+test('prompt is versioned v9 and stays lean',()=>{
+ assert.equal(AGENT_SYSTEM_VERSION,'braand-personal-agent-v9');
+ assert.ok(personalAgentPolicy.length<20000,`prompt too long: ${personalAgentPolicy.length}`);
+});
+test('v9 targeted section covers the failing eval families',()=>{
+ assert.ok(personalAgentPolicy.includes(numericPrudencePolicy));
+ for(const clause of [/ARGENT, DONNÉES ET PRUDENCE/,/chaque sous-question/,/récapitulatif final/,/numéro ET nom du destinataire/,/sans garantir un remboursement/,/jamais de code PIN/,/HT depuis TTC en divisant/,/seuil d'équilibre arrondi au supérieur/,/hypothèse étiquetée/,/avant toute accusation/,/aucun frais, taux, article de loi/,/ni diagnostic ni prescription/,/consentement préalable/,/validité juridique/])assert.match(numericPrudencePolicy,clause);
 });
 test('guided connection with automatic resume is specified',()=>{
  assert.match(personalAgentPolicy,/CONNEXION GUIDÉE ET REPRISE AUTOMATIQUE/);
