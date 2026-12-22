@@ -17,7 +17,12 @@ test('supplier units become per-million prices without changing fees or admittin
  const bounded=refreshOpenRouterRate(model(),previous,{maxInputTokens:90000,maxOutputTokens:4096},parseBEACReference(html(),now),now);assert.equal(bounded.maxInputTokens,90000);assert.equal(bounded.maxOutputTokens,4096);
 });
 test('incomplete prices, changed model IDs, unavailable tools and new fixed request fees fail closed',()=>{
- for(const edit of [m=>delete m.pricing.prompt,m=>m.pricing.prompt='-1',m=>m.pricing.completion='',m=>delete m.pricing.input_cache_write_1h,m=>m.id='another/model',m=>m.supported_parameters=[],m=>m.pricing.overrides=[{min_prompt_tokens:0}],m=>m.pricing.request='0.01']){
+ for(const edit of [m=>delete m.pricing.prompt,m=>m.pricing.prompt='-1',m=>m.pricing.completion='',m=>m.pricing.input_cache_write='abc',m=>m.id='another/model',m=>m.supported_parameters=[],m=>m.pricing.overrides=[{min_prompt_tokens:0}],m=>m.pricing.request='0.01']){
   const changed=model();edit(changed);assert.throws(()=>refreshOpenRouterRate(changed,previous,{maxInputTokens:90000,maxOutputTokens:8192},parseBEACReference(html(),now),now));
  }
+});
+test('absent cache-write prices (DeepSeek automatic caching) are bounded at the prompt price',()=>{
+ const changed=model();delete changed.pricing.input_cache_write;delete changed.pricing.input_cache_write_1h;
+ const updated=refreshOpenRouterRate(changed,previous,{maxInputTokens:90000,maxOutputTokens:8192},parseBEACReference(html(),now),now);
+ assert.equal(updated.rate.cacheWrite,.1);assert.equal(updated.rate.cacheWriteHour,.1);
 });
