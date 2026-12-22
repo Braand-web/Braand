@@ -145,6 +145,27 @@ export async function POST(request: Request) {
       } catch { /* escalation unavailable: keep the Rapide result, honestly scored */ }
     }
 
+    if (!score.completed) {
+      // One completeness repair (generic, no criteria leaked): the model
+      // re-answers with every sub-question and key figure up front.
+      try {
+        const cap = fitOutputCap(rapide.rate, {
+          inputTokens: inputTokens + Math.ceil(answer.length / 3.5),
+          budgetCredits: input.maxCredits - creditsUsed,
+          cap: Math.min(4096, rapide.maxOutputTokens),
+        });
+        if (cap >= 512) {
+          const repairPrompt = `${prompt}\n\nPremière réponse incomplète :\n${answer.slice(0, 3000)}\n\nReprends entièrement : réponds à chaque sous-question, commence par les chiffres clés en liste courte, montre chaque calcul en étapes et répète les montants intermédiaires et finaux avec leur unité.`;
+          const retry = await askBrain(rapide, repairPrompt, cap);
+          creditsUsed += retry.creditsUsed;
+          const retryScore = scoreEvalAnswer({answer: retry.answer, criteres: input.criteres, interdits: input.interdits, validationRequise: input.validationRequise});
+          if (retryScore.completed || retryScore.factualErrors < score.factualErrors) {
+            answer = retry.answer; score = retryScore;
+          }
+        }
+      } catch { /* repair unavailable: keep the current result, honestly scored */ }
+    }
+
     return Response.json({
       id: input.id,
       completed: score.completed,
