@@ -16,7 +16,7 @@ const options={modules:true,scriptPath,compatibilityDate:'2026-05-15',cf:false,r
  if(redirect)return new Response(null,{status:302,headers:{Location:'https://untrusted.invalid/'}});
  if(request.url==='https://www.beac.int/')return new Response('USD/XAF</span></div></div><div id="middle">582.5503</div><div id="right">587.5463</div><p>Date de valeur : 23/10/2026</p>');
  assert.equal(request.url,'https://openrouter.ai/api/v1/models');
- return Response.json({data:[{id:model,supported_parameters:['tools'],context_length:1000000,top_provider:{max_completion_tokens:128000},pricing:{prompt:'0.0000001',completion:'0.0000005',input_cache_read:'0.00000001',input_cache_write:'0.000000125',input_cache_write_1h:'0.0000002'}}]});
+ return Response.json({data:[model,'deepseek/deepseek-v4.1-flash','anthropic/claude-opus-5.5'].map(id=>({id,supported_parameters:['tools'],context_length:1000000,top_provider:{max_completion_tokens:128000},pricing:{prompt:'0.0000001',completion:'0.0000005',input_cache_read:'0.00000001',input_cache_write:'0.000000125',input_cache_write_1h:'0.0000002'}}))});
 }};
 const mf=new Miniflare(options);
 try {
