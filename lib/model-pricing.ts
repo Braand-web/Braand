@@ -1,5 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {modelRateEnvironment} from './model-rate-refresh';
+import {withRoutingDefaults} from './model-routing-defaults';
 import {z} from 'zod';
 import {AppError} from './core.mjs';
 import {modelRateSchema,type ModelRate} from './model-protocol';
@@ -17,7 +18,7 @@ let memory:{policy:string;quote:Quote;loadedAt:number;retryAfter?:number}|undefi
 let pending:{policy:string;work:Promise<void>}|undefined;
 function settings(){return env as Cloudflare.Env&Record<string,string|undefined>;}
 // Prefer the production refresh snapshot when present; do not fetch or apply two competing quotes.
-function policy(){if(modelRateEnvironment(settings())!==settings())return null;const raw=settings().MODEL_PRICING_REFRESH_JSON;if(!raw)return null;try{return {raw,value:policySchema.parse(JSON.parse(raw))};}catch{throw new AppError('La politique de vérification des coûts est invalide.',503,'rate_unverified');}}
+function policy(){const routed=withRoutingDefaults(settings());if(modelRateEnvironment(routed)!==routed)return null;const raw=settings().MODEL_PRICING_REFRESH_JSON;if(!raw)return null;try{return {raw,value:policySchema.parse(JSON.parse(raw))};}catch{throw new AppError('La politique de vérification des coûts est invalide.',503,'rate_unverified');}}
 function failure(){return new AppError('La vérification des coûts est temporairement indisponible. Votre demande est conservée.',503,'rate_unverified');}
 // BEAC publishes a dated buy/sell pair. An undated number elsewhere in the page
 // is never accepted; weekends/holidays retain the last published business date.
