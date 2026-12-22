@@ -21,7 +21,7 @@ globalThis.fetch=async(address,options)=>{
  if(address==='https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml')return new Response("<Cube><Cube time='2026-10-23'><Cube currency='USD' rate='1.1212'/></Cube></Cube>");
  if(address==='https://www.beac.int/')return new Response('USD/XAF</span></div></div><div id="middle">582.5503</div><div id="right">587.5463</div><p>Date de valeur : 23/10/2026</p>');
  assert.equal(address,'https://openrouter.ai/api/v1/models');
- return Response.json({data:Object.values(rates).filter(entry=>!missing||!entry.rate.model.includes('opus')).map(entry=>({id:entry.rate.model,supported_parameters:['tools'],context_length:1000000,top_provider:{max_completion_tokens:128000},pricing:{prompt:price,completion:'0.0000005',input_cache_read:'0.00000001',input_cache_write:'0.000000125',input_cache_write_1h:'0.0000002',overrides:[{min_prompt_tokens:100000,prompt:'0.0000005'}]}}))});
+ return Response.json({data:[...Object.values(rates).filter(entry=>!missing||!entry.rate.model.includes('opus')).map(entry=>entry.rate.model),'deepseek/deepseek-v4.1-flash'].map(id=>({id,supported_parameters:['tools'],context_length:1000000,top_provider:{max_completion_tokens:128000},pricing:{prompt:price,completion:'0.0000005',input_cache_read:'0.00000001',input_cache_write:'0.000000125',input_cache_write_1h:'0.0000002',overrides:[{min_prompt_tokens:100000,prompt:'0.0000005'}]}}))});
 };
 try {
  assert.throws(()=>refresh.routedModel(env,{task:'conversation'},now),error=>error.code==='rate_unverified');

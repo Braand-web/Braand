@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {currentPricingRate} from './model-pricing';
 import {modelRateEnvironment} from './model-rate-refresh';
+import {withRoutingDefaults} from './model-routing-defaults';
 import {AppError} from './core.mjs';
 import {modelRateSchema,type ModelRate} from './model-protocol';
 
@@ -43,7 +44,7 @@ export function routingReadiness(env:Record<string,string|undefined>){
 // One identified validation problem permits one higher-capability attempt. It is
 // not an automatic retry policy, especially after a tool has changed a service.
 export function routedModel(env:Record<string,string|undefined>,request:RoutingRequest={task:'conversation'},now=Date.now()):RoutedModel{
- env=modelRateEnvironment(env,now);
+ env=modelRateEnvironment(withRoutingDefaults(env),now);
  const decision=routingSchema.safeParse(request);if(!decision.success)throw new AppError('Contexte de routage invalide.',400,'model_route_invalid');
  const adaptive=env.MODEL_ROUTING_POLICY==='adaptive',twoBrains=env.MODEL_ROUTING_POLICY==='two-brains';
  const {task,tier,escalation,modelKey}=decision.data;let key=modelKey??(twoBrains?(tier==='advanced'?'puissant':'rapide'):task==='video_motion'?'opus':adaptive&&tier?tierModel[tier]:(adaptive?adaptiveTaskModel:taskModel)[task]);
