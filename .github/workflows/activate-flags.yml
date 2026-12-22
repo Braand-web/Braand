@@ -10,7 +10,7 @@ on:
         type: choice
         required: true
         default: safe
-        options: [safe, push, computer, sites-domain]
+        options: [safe, push, computer, sites-domain, brains]
       action:
         description: Activate or disable (kill-switch)
         type: choice

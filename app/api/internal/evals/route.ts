@@ -2,6 +2,8 @@ import {z} from 'zod';
 import {config, failure} from '@/lib/server';
 import {AppError} from '@/lib/core.mjs';
 import {routedModel, type RoutedModel} from '@/lib/model-router';
+import {env} from 'cloudflare:workers';
+import {ensureModelRates} from '@/lib/model-rate-refresh';
 import {anthropicBody} from '@/lib/model-client';
 import {ceilingCredits, creditsForUsage, scoreEvalAnswer} from '@/lib/evals-core.mjs';
 
@@ -80,6 +82,7 @@ export async function POST(request: Request) {
     const prompt = input.contexte ? `${input.contexte}\n\n${input.prompt}` : input.prompt;
     const inputTokens = Math.ceil(prompt.length / 3.5) + 200;
 
+    await ensureModelRates(env); // cold isolate: load/refresh verified pricing first
     const rapide = brainOrRefuse('rapide');
     // Shrink the output cap until the worst case fits the task budget.
     let maxOutputTokens = Math.min(2048, rapide.maxOutputTokens);

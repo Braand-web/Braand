@@ -34,9 +34,10 @@ const entrySchema=z.object({enabled:z.literal(true),transport:z.enum(['openai','
 export type RoutedModel={key:ModelKey;provider:'openai'|'anthropic'|'openrouter';model:string;rate:ModelRate;maxInputTokens:number;maxOutputTokens:number;apiKey:string;url:string;headers:Record<string,string>;routing:RoutingRequest};
 export function routingEnabled(env:Record<string,string|undefined>){return env.MODEL_ROUTING_ENABLED==='true';}
 export function routingReadiness(env:Record<string,string|undefined>){
- const enabled=routingEnabled(env),adaptive=enabled&&env.MODEL_ROUTING_POLICY==='adaptive';
+ const enabled=routingEnabled(env),adaptive=enabled&&env.MODEL_ROUTING_POLICY==='adaptive',twoBrains=enabled&&env.MODEL_ROUTING_POLICY==='two-brains';
  const tiers=Object.fromEntries(MODEL_TIERS.map(tier=>{if(!adaptive)return [tier,false];try{routedModel(env,{task:'conversation',tier});return [tier,true];}catch{return [tier,false];}}));
- return {enabled,policy:adaptive?'adaptive':enabled?'task':'default',tiers};
+ const brains=Object.fromEntries((['rapide','puissant'] as const).map(key=>{if(!twoBrains)return [key,false];try{routedModel(env,{task:'conversation',modelKey:key});return [key,true];}catch{return [key,false];}}));
+ return {enabled,policy:twoBrains?'two-brains':adaptive?'adaptive':enabled?'task':'default',tiers,brains};
 }
 // Selection accepts a server-owned task, never user text, a model name, URL or key.
 // One identified validation problem permits one higher-capability attempt. It is

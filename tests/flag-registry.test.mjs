@@ -24,7 +24,7 @@ test('every registered flag defaults OFF in the base deployment config', () => {
   const vars = deploymentConfig('production', input, built).vars;
   for (const entries of Object.values(FLAG_GROUPS))
     for (const entry of entries)
-      assert.equal(vars[entry.name], entry.name === 'MEMORY_NIGHT_MAX_CREDITS' ? '5' : 'false', entry.name);
+      assert.equal(vars[entry.name], entry.name === 'MEMORY_NIGHT_MAX_CREDITS' ? '5' : entry.name === 'MODEL_ROUTING_POLICY' ? 'adaptive' : 'false', entry.name);
   for (const held of HELD_FLAGS) assert.equal(vars[held.name], 'false', held.name);
 });
 
@@ -40,7 +40,7 @@ test('activate/disable are exact inverses (kill-switch)', () => {
     const on = flagVarsForGroup(group, 'activate');
     const off = flagVarsForGroup(group, 'disable');
     assert.deepEqual(on.map((v) => v.name), off.map((v) => v.name));
-    for (const v of off) assert.ok(['false', '5'].includes(v.text), `${group} ${v.name}=${v.text}`);
+    for (const v of off) assert.ok(['false', '5', 'adaptive'].includes(v.text), `${group} ${v.name}=${v.text}`);
   }
   assert.throws(() => flagVarsForGroup('nope', 'activate'));
   assert.throws(() => flagVarsForGroup('safe', 'maybe'));

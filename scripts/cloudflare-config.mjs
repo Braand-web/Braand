@@ -41,7 +41,7 @@ export function deploymentConfig(environment, input, built, root=process.cwd(), 
     ...(queue?{queues:{producers:[{binding:'WORK_QUEUE',queue}],consumers:[{queue,max_batch_size:1,max_retries:3,dead_letter_queue:deadLetter}]}}:{}),
     // Never claim an unperformed acceptance test by enabling a readiness flag.
     vars:{APP_ENV:environment,AUTH_ENABLED:'false',BILLING_ENABLED:'false',SASPAY_ENV:'sandbox',
-      RESEND_MODE:'disabled',RESEND_LIVE_APPROVED:'false',MODEL_ROUTING_ENABLED:'false',
+      RESEND_MODE:'disabled',RESEND_LIVE_APPROVED:'false',MODEL_ROUTING_ENABLED:'false',MODEL_ROUTING_POLICY:'adaptive',
       COMPOSIO_INSTANT_ENABLED:'false',BROWSER_ENABLED:'false',AUTONOMY_ENABLED:'false',
       VAULT_ENABLED:'false',BROWSER_LIVE_ENABLED:'false',CODE_SANDBOX_ENABLED:'false',
       BACKUP_ENABLED:'false',FREE_DAILY_CREDITS:'0',FILE_PREVIEW_V1:'false',FILE_SHARE_LINKS_ENABLED:'false',

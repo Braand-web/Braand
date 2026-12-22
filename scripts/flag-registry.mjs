@@ -59,6 +59,12 @@ export const FLAG_GROUPS = Object.freeze({
       proof: 'Bounded R2 snapshot/restore of /workspace + command journal (lib/sandbox-disk.ts); OFF until restore is proven against a real container (staging), because a bad restore could overwrite user files.',
     }),
   ]),
+  brains: Object.freeze([
+    Object.freeze({
+      name: 'MODEL_ROUTING_POLICY', on: 'two-brains', off: 'adaptive',
+      proof: 'Exactly two brains (owner mandate 2026-12-15): Rapide deepseek/deepseek-v4.1-flash by default, Puissant anthropic/claude-opus-5.5 on advanced tier/escalation, escalation approval above 25 credits, routing journal (lib/routing-policy.mjs, tests/gates-routing.test.mjs). Prices fail-closed until the live OpenRouter refresh verifies them; disable restores the adaptive policy.',
+    }),
+  ]),
   'sites-domain': Object.freeze([
     Object.freeze({
       name: 'SITES_CUSTOM_DOMAIN_ENABLED', on: 'true', off: 'false',
