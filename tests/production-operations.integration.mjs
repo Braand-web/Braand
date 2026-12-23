@@ -185,7 +185,7 @@ try {
   const insertMessage=source.sql.prepare("INSERT INTO messages(id,workspace_id,conversation_id,role,content,created_at) VALUES (?,?,?,?,?,?)");
   for(let index=0;index<3200;index++)insertMessage.run('restore-message-'+String(index).padStart(5,'0'),'ops-owner','restore-conversation',index%2?'assistant':'user',JSON.stringify([{type:'text',text:'Message '+index+' é ✓'}]),now+index);
   await media.binding.put('ops-owner/files/fixture.txt','sensitive-fixture-content',{httpMetadata:{contentType:'text/plain'},customMetadata:{fixture:'yes'}});
-  const derived=name=>/^agent_context_fts(?:_(?:data|idx|content|docsize|config|insert|update|delete))?$/.test(name);
+  const derived=name=>name==='operations_backup_progress'||/^agent_context_fts(?:_(?:data|idx|content|docsize|config|insert|update|delete))?$/.test(name); // miroir de derivedContextObject (lib/backups.ts) : la progression de sauvegarde n'entre pas dans l'archive
   const expectedTables=source.sql.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name!='d1_migrations' ORDER BY name").all().map(row=>row.name).filter(name=>!derived(name));
   const expected=Object.fromEntries(expectedTables.map(name=>[name,source.sql.prepare('SELECT * FROM "'+name+'"').all()]));
   const callsBefore=source.binding.calls;
