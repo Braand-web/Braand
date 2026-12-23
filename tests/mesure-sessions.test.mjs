@@ -36,7 +36,7 @@ test("mesure sessions: every query is an aggregate without content or identity",
     "billing-quotes-funnel", "billing-price-gap", "billing-webhook-events", "support",
     "feedback-satisfaction", "operations-alerts", "backups-completed",
     "operations-jobs", "backup-progress",
-    "interrupted-sources", "traffic-by-day",
+    "interrupted-sources", "big-tables", "traffic-by-day",
     "connections", "browser-sessions"]) {
     assert.ok(INSPECT_QUERIES.some((q) => q.id === id), `section manquante: ${id}`);
   }
@@ -106,6 +106,14 @@ const STUB_SCHEMA = {
   operations_jobs: "status TEXT, error_code TEXT, updated_at INTEGER",
   operations_backup_progress: "phase TEXT, error_code TEXT, attempts INTEGER, updated_at INTEGER",
   social_posts: "status TEXT",
+  model_routing_journal: "x INTEGER",
+  agent_work_events: "x INTEGER",
+  tool_events: "x INTEGER",
+  browser_events: "x INTEGER",
+  api_rate_limits: "x INTEGER",
+  notification_outbox: "x INTEGER",
+  user_notifications: "x INTEGER",
+  feed_units: "x INTEGER",
   agent_work_outbox: "status TEXT",
   connections: "provider TEXT, expires_at INTEGER",
   connector_sessions: "mode TEXT",
