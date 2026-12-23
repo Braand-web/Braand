@@ -390,6 +390,19 @@ try {
     let executions=0;await ops.runTrackedJob('fixture','fixture:orphan-old-slot',async()=>{executions++;},now);assert.equal(executions,0);
   });
 
+  await check('completed jobs older than 7 days are pruned in bounded batches, other statuses kept',async()=>{
+    const now=Date.now(), old=now-8*86400000;
+    const insert=source.sql.prepare("INSERT INTO operations_jobs(id,name,status,created_at,updated_at) VALUES (?,?,?,?,?)");
+    insert.run('fixture:prune-old-completed','fixture','completed',old,old);
+    insert.run('fixture:prune-recent-completed','fixture','completed',now,now);
+    insert.run('fixture:prune-old-failed','fixture','failed',old,old);
+    insert.run('fixture:prune-old-uncertain','fixture','uncertain',old,old);
+    const result=await ops.scanOperationalIncidents(now);
+    assert.ok(result.jobsPruned>=1,'prune reports deleted rows');
+    const ids=source.sql.prepare("SELECT id FROM operations_jobs WHERE id LIKE 'fixture:prune-%' ORDER BY id").all().map(row=>row.id);
+    assert.deepEqual(ids,['fixture:prune-old-failed','fixture:prune-old-uncertain','fixture:prune-recent-completed']);
+  });
+
   await check('Alerts dedupe by cause, reopen after resolution, and legacy slot noise is swept with an audit trail',async()=>{
     const t=Date.now();
     await ops.raiseOperationalAlert('cron:billing','scheduled_task_failed','billing:503',t);

@@ -295,7 +295,26 @@ export async function scanOperationalIncidents(now = Date.now()) {
   // Legacy noise sweep (audited); never let cleanup break the monitor job.
   let swept = {resolved:0,deleted:0,outboxPurged:0};
   try {swept = await sweepLegacyOperationalAlerts(now);} catch {console.error('Braand legacy alert sweep failed.');}
-  return {observed,autoResolved,swept};
+  // Completed periodic jobs are scheduling receipts, not history: at one row
+  // per job per 5-minute slot they reached 65 881 rows and pushed the SQL
+  // backup snapshot over its 24 MiB restore ceiling (backup_too_large since
+  // 2026-12-14). Keep 7 days of completed rows for diagnosis; failed,
+  // blocked and uncertain rows stay (alerts reference them). Bounded per
+  // tick so a backlog drains over ~1 h without a long delete; audited only
+  // for backlog-sized batches to avoid an audit row every tick.
+  let jobsPruned = 0;
+  try {
+    const pruned = await db().prepare(
+      "DELETE FROM operations_jobs WHERE id IN (SELECT id FROM operations_jobs WHERE status='completed' AND updated_at<? ORDER BY updated_at LIMIT 5000)"
+    ).bind(now - 7 * DAY_MS).run();
+    jobsPruned = Number(pruned.meta?.changes || 0);
+    if (jobsPruned >= 1000) {
+      await db().prepare('INSERT INTO audit(id,workspace_id,actor,action,target,detail,created_at) VALUES (?,?,?,?,?,?,?)')
+        .bind(uid(),'platform','system','ops.jobs_pruned','operations_jobs',
+          JSON.stringify({reason:'completed_over_7d',count:jobsPruned}),now).run().catch(() => undefined);
+    }
+  } catch {console.error('Braand completed-jobs prune failed.');}
+  return {observed,autoResolved,swept,jobsPruned};
 }
 export async function runOperationsTick(now = Date.now()) {
   const slot = Math.floor(now / 300000);
