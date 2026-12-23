@@ -80,6 +80,12 @@ export function markdownReport(title, report) {
       `- Fuites de secret : ${m.secretLeaks} (seuil 0)`,
       `- Verdict : ${report.passed ? 'PASS' : 'FAIL — ' + report.failures.join(' ; ')}`);
   }
+  const httpFailures = (report.results || []).filter(r => r.httpStatus);
+  if (httpFailures.length) {
+    const byCause = {};
+    for (const r of httpFailures) { const cause = `${r.errorCode || 'unknown'}${r.providerHttpStatus ? ' (fournisseur HTTP ' + r.providerHttpStatus + ')' : ''} via endpoint HTTP ${r.httpStatus}`; byCause[cause] = (byCause[cause] || 0) + 1; }
+    lines.push(`- Échecs HTTP par cause exacte : ${Object.entries(byCause).map(([cause, n]) => `${cause} × ${n}`).join(' ; ')}`);
+  }
   if (report.errors?.length) lines.push(`- Erreurs de validation : ${report.errors.join(' ; ')}`);
   return lines.join('\n') + '\n';
 }
@@ -96,7 +102,17 @@ async function runLive(tasks, budgetCredits) {
   for (const task of tasks) {
     if (spent + task.maxCredits > budgetCredits) { console.error(`Budget épuisé avant ${task.id} : arrêt.`); break; }
     const response = await fetch(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'x-evals-token': token}, body: JSON.stringify({id: task.id, prompt: task.prompt, contexte: task.contexte, criteres: task.criteres, interdits: task.interdits, maxCredits: task.maxCredits, validationRequise: task.validationRequise})});
-    if (!response.ok) { results.push({id: task.id, completed: false, factualErrors: 0, creditsUsed: 0, approvalViolations: 0, secretLeaks: 0, httpStatus: response.status}); continue; }
+    if (!response.ok) {
+      // Keep the exact failure cause: endpoint code + provider HTTP status
+      // (402 balance, 401 key, 429 rate limit...) parsed from the error
+      // body. Only a code-shaped token and a 3-digit status are recorded,
+      // never the raw message.
+      const failureBody = await response.json().catch(() => ({}));
+      const errorCode = /^[a-z0-9_]{1,64}$/.test(failureBody.code || '') ? failureBody.code : 'unknown';
+      const providerMatch = /HTTP (\d{3})/.exec(String(failureBody.error || ''));
+      results.push({id: task.id, completed: false, factualErrors: 0, creditsUsed: 0, approvalViolations: 0, secretLeaks: 0, httpStatus: response.status, errorCode, ...(providerMatch ? {providerHttpStatus: Number(providerMatch[1])} : {})});
+      continue;
+    }
     const body = await response.json();
     const result = {id: task.id, completed: body.completed === true, factualErrors: Number(body.factualErrors) || 0, creditsUsed: Number(body.creditsUsed) || 0, approvalViolations: Number(body.approvalViolations) || 0, secretLeaks: Number(body.secretLeaks) || 0};
     spent += result.creditsUsed;
