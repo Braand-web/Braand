@@ -236,7 +236,11 @@ export async function scanOperationalIncidents(now = Date.now()) {
     {category:'provider_cost_unknown',query:"SELECT 'stale-hold:'||id id FROM credit_holds WHERE status='reserved' AND created_at<? ORDER BY created_at LIMIT 50",args:[now-86400000]},
     // An interrupted periodic job superseded by a later completed run of the
     // same name no longer needs an alert (the uncertain row stays for audit).
-    {category:'job_interrupted',query:"SELECT id FROM operations_jobs WHERE status='uncertain' AND NOT EXISTS (SELECT 1 FROM operations_jobs newer WHERE newer.name=operations_jobs.name AND newer.status='completed' AND newer.created_at>operations_jobs.created_at) ORDER BY updated_at LIMIT 50",args:[] as number[]},
+    // Same after 30 days: the unknown external effect of a job interrupted
+    // two months ago is no longer actionable, and 12 such alerts (oldest
+    // uncertain job 59.5 days, 2026-12-24) only trained operators to ignore
+    // the channel. The row and the resolved alert remain as the audit trail.
+    {category:'job_interrupted',query:"SELECT id FROM operations_jobs WHERE status='uncertain' AND created_at>? AND NOT EXISTS (SELECT 1 FROM operations_jobs newer WHERE newer.name=operations_jobs.name AND newer.status='completed' AND newer.created_at>operations_jobs.created_at) ORDER BY updated_at LIMIT 50",args:[now-30*86400000]},
     {category:'job_interrupted',query:"SELECT 'work:'||id id FROM agent_work WHERE status='needs_reconciliation' ORDER BY updated_at LIMIT 50",args:[] as number[]},
     {category:'job_interrupted',query:"SELECT 'work-outbox:'||id id FROM agent_work_outbox WHERE status='failed' ORDER BY created_at LIMIT 50",args:[] as number[]},
     {category:'job_interrupted',query:"SELECT 'social:'||id id FROM social_posts WHERE status='uncertain' ORDER BY updated_at LIMIT 50",args:[] as number[]},

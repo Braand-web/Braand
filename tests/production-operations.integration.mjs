@@ -450,6 +450,17 @@ try {
     await ops.resolveOperationalAlert('fixture:eternal',t+10*day,'fixture_done');
     assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id LIKE 'fixture:eternal:%' AND status IN ('pending','blocked')").get().n,0,'resolution purges unsent reminders');
   });
+  await check('Uncertain jobs alert for 30 days, then stop alerting while the row stays for audit',async()=>{
+    const t=Date.now(), day=86400000;
+    const insert=source.sql.prepare("INSERT INTO operations_jobs(id,name,status,created_at,updated_at) VALUES (?,?,?,?,?)");
+    insert.run('fixture:uncertain-recent','fixture-recent','uncertain',t-2*day,t-2*day);
+    insert.run('fixture:uncertain-ancient','fixture-ancient','uncertain',t-45*day,t-45*day);
+    const hash=async id=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id)))).map(v=>v.toString(16).padStart(2,'0')).join('');
+    await ops.scanOperationalIncidents(t);
+    assert.equal(source.sql.prepare("SELECT status FROM operations_alerts WHERE id=?").get('job_interrupted:'+await hash('fixture:uncertain-recent'))?.status,'open','recent uncertain job alerts');
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM operations_alerts WHERE id=? AND status='open'").get('job_interrupted:'+await hash('fixture:uncertain-ancient')).n,0,'ancient uncertain job no longer alerts');
+    assert.equal(source.sql.prepare("SELECT status FROM operations_jobs WHERE id='fixture:uncertain-ancient'").get().status,'uncertain','ancient row kept for audit');
+  });
   await check('Entity alerts auto-resolve when the condition clears; a failed backup backs off instead of restarting every tick',async()=>{
     const t=Date.now();
     source.sql.prepare("INSERT INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,rate,status,created_at) VALUES ('usage-unknown-1','ops-owner','ops-owner','run-x','hold-x','fixture','chat','{}','unknown',?)").run(t-7200000);
