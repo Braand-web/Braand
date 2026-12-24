@@ -103,7 +103,7 @@ const STUB_SCHEMA = {
   feedback_posts: "type TEXT, status TEXT, vote_count INTEGER",
   operations_alerts: "category TEXT, status TEXT, observations INTEGER, last_seen_at INTEGER",
   operations_backups: "status TEXT, bytes INTEGER, created_at INTEGER",
-  operations_jobs: "status TEXT, error_code TEXT, updated_at INTEGER",
+  operations_jobs: "status TEXT, error_code TEXT, created_at INTEGER, updated_at INTEGER",
   operations_backup_progress: "phase TEXT, error_code TEXT, attempts INTEGER, updated_at INTEGER",
   social_posts: "status TEXT",
   model_routing_journal: "x INTEGER",

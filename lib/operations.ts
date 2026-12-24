@@ -36,7 +36,10 @@ export async function requireOperationsAdmin(request: Request) {
  * every 5 minutes (3 000 scheduled_task_failed) and nothing ever resolved
  * them. Re-raising bumps observations; raising a resolved alert reopens it
  * (before, INSERT OR IGNORE left it resolved and invisible). Notification:
- * once on open/reopen, then at most one reminder per day while it stays open.
+ * once on open/reopen, then at most one reminder per day for the first week
+ * of an episode and one per week after that — a condition nobody can clear
+ * (e.g. an uncertain job whose name never runs again) must not mail daily
+ * forever: 12 such alerts had accumulated 150 543 observations by 2026-12-24.
  */
 export async function raiseOperationalAlert(id: string, category: string, target: string, now = Date.now()) {
   if (![id,category,target].every(reference)) throw new AppError('Référence d’alerte invalide.',400);
@@ -54,7 +57,12 @@ export async function raiseOperationalAlert(id: string, category: string, target
   if (category !== 'email_delivery_unknown') {
     if (!existing) await enqueueOperationalNotification(id,{category,target},now);
     else if (existing.status === 'resolved' && id.length <= 160) await enqueueOperationalNotification(id + ':reopen:' + Math.floor(now / 60000),{category,target},now);
-    else if (now - existing.first_seen_at > DAY_MS && id.length <= 160) await enqueueOperationalNotification(id + ':d' + Math.floor(now / DAY_MS),{category,target},now);
+    else if (now - existing.first_seen_at > DAY_MS && id.length <= 160) {
+      // Daily reminders only during the first week; weekly after that.
+      const age = now - existing.first_seen_at;
+      const reminderId = age <= 7 * DAY_MS ? id + ':d' + Math.floor(now / DAY_MS) : id + ':w' + Math.floor(now / (7 * DAY_MS));
+      await enqueueOperationalNotification(reminderId,{category,target},now);
+    }
   }
   return {id};
 }
@@ -70,8 +78,8 @@ export async function resolveOperationalAlert(id: string, now = Date.now(), reas
   const result = await db().prepare("UPDATE operations_alerts SET status='resolved' WHERE id=? AND status='open'").bind(id).run();
   const resolved = Number(result.meta.changes || 0);
   // A never-sent notification for a cleared condition is stale noise.
-  if (resolved) await db().prepare("DELETE FROM notification_outbox WHERE status IN ('pending','blocked') AND (id=? OR id LIKE ? OR id LIKE ?)")
-    .bind(id,id + ':reopen:%',id + ':d%').run().catch(() => undefined);
+  if (resolved) await db().prepare("DELETE FROM notification_outbox WHERE status IN ('pending','blocked') AND (id=? OR id LIKE ? OR id LIKE ? OR id LIKE ?)")
+    .bind(id,id + ':reopen:%',id + ':d%',id + ':w%').run().catch(() => undefined);
   if (resolved) await auditAlertResolution({ids:[id],reason},now).catch(() => undefined);
   return {resolved};
 }

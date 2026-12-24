@@ -438,6 +438,18 @@ try {
     const again=await ops.sweepLegacyOperationalAlerts(t);
     assert.equal(again.resolved,0,'sweep is idempotent');
   });
+  await check('Alert reminders are daily for a week, then weekly, never daily forever',async()=>{
+    const t=Date.now(), day=86400000;
+    await ops.raiseOperationalAlert('fixture:eternal','job_interrupted','fixture',t);
+    await ops.raiseOperationalAlert('fixture:eternal','job_interrupted','fixture',t+2*day);
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id LIKE 'fixture:eternal:d%'").get().n,1,'daily reminder inside the first week');
+    await ops.raiseOperationalAlert('fixture:eternal','job_interrupted','fixture',t+8*day);
+    await ops.raiseOperationalAlert('fixture:eternal','job_interrupted','fixture',t+9*day);
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id LIKE 'fixture:eternal:d%'").get().n,1,'no new daily reminder after a week');
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id LIKE 'fixture:eternal:w%'").get().n,1,'one weekly reminder, deduped within the week');
+    await ops.resolveOperationalAlert('fixture:eternal',t+10*day,'fixture_done');
+    assert.equal(source.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE id LIKE 'fixture:eternal:%' AND status IN ('pending','blocked')").get().n,0,'resolution purges unsent reminders');
+  });
   await check('Entity alerts auto-resolve when the condition clears; a failed backup backs off instead of restarting every tick',async()=>{
     const t=Date.now();
     source.sql.prepare("INSERT INTO provider_usage(id,organization_id,workspace_id,run_id,hold_id,provider,role,rate,status,created_at) VALUES ('usage-unknown-1','ops-owner','ops-owner','run-x','hold-x','fixture','chat','{}','unknown',?)").run(t-7200000);
